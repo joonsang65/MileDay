@@ -1,5 +1,5 @@
 import { FormEvent, useState } from "react";
-import { Bot, GripVertical, HelpCircle, ListPlus, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { GripVertical, HelpCircle, Plus, RefreshCw, Trash2 } from "lucide-react";
 
 import type {
   AiScheduleDraft,
@@ -288,19 +288,28 @@ export function AiSchedulePanel({
 
   return (
     <FloatingPanel
-      title={text.title}
+      title={onSwitchToManual ? (language === "en" ? "Add Schedule" : "일정 추가") : text.title}
       onClose={onClose}
       placement="center"
       chrome="plain"
       closeLabel={text.close}
       className="schedule-create-panel"
+      headerActions={step === "draft" && draft ? (
+        <button type="button" className="widget-dialog-primary" onClick={() => void handleSaveDraft()} disabled={isBusy}>
+          {isSaving ? text.adding : text.addToSchedule}
+        </button>
+      ) : (
+        <button type="submit" form="ai-schedule-form" className="widget-dialog-primary" disabled={isBusy || isConsentSaving}>
+          {step === "loading" ? text.creating : text.create}
+        </button>
+      )}
     >
       {onSwitchToManual ? <div className="widget-create-modes" role="group" aria-label={language === "en" ? "Creation method" : "일정 추가 방식"}>
         <button type="button" aria-pressed="false" onClick={onSwitchToManual} disabled={isSaving}>{language === "en" ? "Manual entry" : "직접 입력"}</button>
         <button type="button" aria-pressed="true">{language === "en" ? "AI suggestion" : "AI 일정 추천"}</button>
       </div> : null}
       {step === "input" || step === "loading" || step === "error" ? (
-        <form className="ai-input-panel" onSubmit={handleInputSubmit} noValidate>
+        <form id="ai-schedule-form" className="ai-input-panel" onSubmit={handleInputSubmit} noValidate>
           <p className="muted-text">{text.description}</p>
           <div className="ai-consent-box">
             <label className="toggle-row ai-consent-toggle">
@@ -348,12 +357,6 @@ export function AiSchedulePanel({
           {errorMessage ? (
             <p className="error-text">{text.draftFailed}</p>
           ) : null}
-          <div className="panel-actions">
-            <button type="submit" className="primary-button panel-primary" disabled={isBusy || isConsentSaving}>
-              <Bot size={16} aria-hidden="true" />
-              {step === "loading" ? text.creating : text.create}
-            </button>
-          </div>
         </form>
       ) : null}
 
@@ -441,10 +444,6 @@ export function AiSchedulePanel({
             </button>
             <button type="button" className="ghost-button panel-button" onClick={onClose} disabled={isBusy}>
               {text.cancel}
-            </button>
-            <button type="button" className="primary-button panel-primary" onClick={() => void handleSaveDraft()} disabled={isBusy}>
-              <ListPlus size={16} aria-hidden="true" />
-              {isSaving ? text.adding : text.addToSchedule}
             </button>
           </div>
         </div>

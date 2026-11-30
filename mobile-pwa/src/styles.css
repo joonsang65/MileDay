@@ -543,6 +543,7 @@ input {
 .pwa-pin { grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; padding: 10px; }
 .pwa-pin-mark { color: var(--pwa-accent); font-size: 14px; }
 .pwa-pin-link { min-width: 0; padding: 0; border: 0; background: transparent; color: inherit; text-align: left; }
+.pwa-pin-countdown { display: inline-block; padding: 1px 4px; border-radius: 4px; background: #edf2eb; color: var(--pwa-accent); font-size: 10px; font-weight: 750; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .pwa-pin-button {
   align-self: center; border: 1px solid var(--pwa-border); border-radius: 6px;
   padding: 4px 6px; color: var(--pwa-accent); background: #fff; font-size: 11px; font-weight: 750; white-space: nowrap;

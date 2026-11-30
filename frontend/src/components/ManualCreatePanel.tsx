@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useState } from "react";
-import { CalendarPlus, Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 
 import type { Goal, GoalCreatePayload, Language, MilestoneCreatePayload } from "@/api/types";
 import { FloatingPanel } from "@/components/FloatingPanel";
@@ -218,6 +218,12 @@ export function ManualCreatePanel({
       chrome="plain"
       closeLabel={text.close}
       className="schedule-create-panel"
+      headerActions={
+        <button type="submit" form="manual-create-form" className="widget-dialog-primary"
+          disabled={isLoading || (mode === "existing" && !eligibleGoals.some((goal) => goal.id === selectedGoalId))}>
+          {isLoading ? text.adding : text.add}
+        </button>
+      }
     >
       {onSwitchToAi ? <div className="widget-create-modes" role="group" aria-label={language === "en" ? "Creation method" : "일정 추가 방식"}>
         <button type="button" aria-pressed="true">{language === "en" ? "Manual entry" : "직접 입력"}</button>
@@ -338,10 +344,6 @@ export function ManualCreatePanel({
         <div className="panel-actions">
           <button type="button" className="ghost-button panel-button" onClick={onClose} disabled={isLoading}>
             {text.cancel}
-          </button>
-          <button type="submit" className="primary-button panel-primary" disabled={isLoading || (mode === "existing" && !eligibleGoals.some((goal) => goal.id === selectedGoalId))}>
-            <CalendarPlus size={16} aria-hidden="true" />
-            {isLoading ? text.adding : text.add}
           </button>
         </div>
       </form>

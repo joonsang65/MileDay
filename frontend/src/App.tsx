@@ -32,6 +32,7 @@ import { FloatingPanel } from "@/components/FloatingPanel";
 import { ManualCreatePanel } from "@/components/ManualCreatePanel";
 import { QuickActionPopover } from "@/components/QuickActionPopover";
 import { GoalListModal } from "@/components/GoalListModal";
+import { ScheduleCategoriesPanel } from "@/components/ScheduleCategoriesPanel";
 import { TodaySidePanel } from "@/components/TodaySidePanel";
 import { SettingsPanel } from "@/components/SettingsPanel";
 import { LAST_LOGIN_EMAIL_KEY } from "@/config/storageKeys";
@@ -229,7 +230,7 @@ export default function App() {
   const [isDateDetailEditing, setIsDateDetailEditing] = useState(false);
   const [dateEditingTarget, setDateEditingTarget] = useState<DateEditingTarget>();
   const [isDayViewQuickMenuOpen, setIsDayViewQuickMenuOpen] = useState(false);
-  const { overlayMode, openManualCreate, openAiCreate, openSettings, openDayView, openGoalList, closeOverlay } = useUiStore();
+  const { overlayMode, openManualCreate, openAiCreate, openSettings, openDayView, openGoalList, openScheduleCategories, closeOverlay } = useUiStore();
   const handleWindowMoveStart = useWindowMoveDrag();
 
   useEffect(() => {
@@ -361,7 +362,7 @@ export default function App() {
     : !dateEditingTarget && holidayName ? { kind: "holiday", date: selectedDate } : undefined;
   const editorPin = editorPinTarget && pins.find(pin => matchesPin(pin, editorPinTarget));
   const editorPinLabel = editorPin
-    ? (userSettings.language === "en" ? "Unpin" : "핀 해제")
+    ? (userSettings.language === "en" ? "Unpin" : "해제")
     : (userSettings.language === "en" ? "Pin" : "핀");
 
   async function toggleAgendaGoal(id: string, completed: boolean) {
@@ -616,6 +617,22 @@ export default function App() {
     }
   }
 
+  async function handleSaveCategory(details: Pick<Goal, "title" | "color">, id?: string) {
+    const mutation = trackCalendarMutation();
+    const goal = id
+      ? await apiClient.updateGoal(id, details)
+      : await apiClient.createGoal({ ...details, deadline: selectedDate, is_recurring: false, recurrence_type: null });
+    if (!mutation.isCurrent()) return;
+    mutation.recordChange();
+    setAllGoals((current) => {
+      const exists = current.some((item) => item.id === goal.id);
+      return exists ? current.map((item) => item.id === goal.id ? goal : item) : [...current, goal];
+    });
+    updateCachedCalendars((calendar) => upsertGoalInCalendar(calendar, goal));
+    updateCachedDateDetails((detail) => upsertGoalInDateDetail(detail, goal));
+    refreshCalendarInBackground();
+  }
+
   async function handleUpdateGoal(goalId: string, payload: GoalUpdatePayload) {
     const mutation = trackCalendarMutation();
     setRequestState({ isLoading: true, message: null, notice: null });
@@ -810,7 +827,7 @@ export default function App() {
         onToday={handleToday}
         onOpenSettings={openSettings}
         onOpenCreate={openManualCreate}
-        onOpenSchedules={openGoalList}
+        onOpenSchedules={openScheduleCategories}
         onWindowMoveStart={handleWindowMoveStart}
         language={userSettings.language}
       />
@@ -858,8 +875,16 @@ export default function App() {
           onClose={closeOverlay}
           closeLabel={appLabels[userSettings.language].close}
           className="settings-floating-panel"
+          headerActions={
+            <button type="submit" form="widget-settings-form" className="widget-dialog-primary" disabled={requestState.isLoading}>
+              {userSettings.language === "en"
+                ? (requestState.isLoading ? "Saving" : "Save")
+                : (requestState.isLoading ? "저장 중" : "저장")}
+            </button>
+          }
         >
           <SettingsPanel
+            externalSubmitFormId="widget-settings-form"
             settings={userSettings}
             localUiSettings={localUiSettings}
             isLoading={requestState.isLoading}
@@ -899,6 +924,9 @@ export default function App() {
           onSwitchToManual={openManualCreate}
           language={userSettings.language}
         />
+      ) : null}
+      {overlayMode === "schedule-categories" ? (
+        <ScheduleCategoriesPanel goals={allGoals} language={userSettings.language} onClose={closeOverlay} onSave={handleSaveCategory} />
       ) : null}
       {overlayMode === "goal-list" ? (
         <GoalListModal

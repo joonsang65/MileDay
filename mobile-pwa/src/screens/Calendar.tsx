@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Settings } from "lucide-react";
 
+import { formatPinCountdown } from "../../../shared/pin-countdown";
 import { api } from "../api";
 import { ScheduleEditor } from "../components/ScheduleEditor";
 import { displayDate, isInMonth, monthGrid, moveMonth, parseDateKey, rollCalendarDay, toDateKey } from "../date";
@@ -217,8 +218,8 @@ export function Calendar({ day, onLogout }: { day: DayState; onLogout: () => voi
                     <span className="pwa-event-color" style={{ backgroundColor: item.color }} aria-hidden="true" />
                     <div><strong>{item.title}</strong><p className="pwa-meta">{item.meta}</p></div>
                     {!item.completed && (pin || selectedDate > day.today) ? (
-                      <button type="button" className="pwa-pin-button" aria-pressed={Boolean(pin)} aria-label={`${item.title} ${pin ? "핀 해제" : "핀"}`} disabled={pinBusy} onClick={() => void togglePin(item.target, pin)}>
-                        {pin ? "핀 해제" : "핀"}
+                      <button type="button" className="pwa-pin-button" aria-pressed={Boolean(pin)} aria-label={`${item.title} ${pin ? "해제" : "핀"}`} disabled={pinBusy} onClick={() => void togglePin(item.target, pin)}>
+                        {pin ? "해제" : "핀"}
                       </button>
                     ) : null}
                   </article>
@@ -234,10 +235,14 @@ export function Calendar({ day, onLogout }: { day: DayState; onLogout: () => voi
                 <article className="pwa-pin" key={pin.id}>
                   <span className="pwa-pin-mark" aria-hidden="true">⌖</span>
                   <button type="button" className="pwa-pin-link" onClick={() => selectDate(parseDateKey(pin.date))}>
-                    <strong>{pin.title}</strong><p className="pwa-meta">{displayDate(pin.date)} · {pin.kind === "holiday" ? "공휴일" : "일정"}</p>
+                    <strong>{pin.title}</strong>
+                    <p className="pwa-meta">
+                      {displayDate(pin.date)} · {pin.kind === "holiday" ? "공휴일" : "일정"}{" "}
+                      <span className="pwa-pin-countdown">{formatPinCountdown(pin.date, day.today)}</span>
+                    </p>
                   </button>
-                  <button type="button" className="pwa-pin-button" aria-label={`고정 목록에서 ${pin.title} 핀 해제`} disabled={pinBusy}
-                    onClick={() => void togglePin(pin.kind === "holiday" || !pin.target_id ? { kind: "holiday", date: pin.date } : { kind: pin.kind, date: pin.date, target_id: pin.target_id }, pin)}>핀 해제</button>
+                  <button type="button" className="pwa-pin-button" aria-label={`고정 목록에서 ${pin.title} 해제`} disabled={pinBusy}
+                    onClick={() => void togglePin(pin.kind === "holiday" || !pin.target_id ? { kind: "holiday", date: pin.date } : { kind: pin.kind, date: pin.date, target_id: pin.target_id }, pin)}>해제</button>
                 </article>
               ))}
             </div>

@@ -1,6 +1,7 @@
 import type { CalendarDateData, Goal, Language, Pin, PinTarget } from "@/api/types";
 import { matchesPin } from "@/calendar/useAgendaPins";
 import { parseDateKey } from "@/utils/date";
+import { formatPinCountdown } from "../../../shared/pin-countdown";
 import type { DateEditingTarget } from "./DateDetail";
 
 type Props = {
@@ -35,10 +36,11 @@ export function TodaySidePanel({
   const goalsById = new Map(goals.map(goal => [goal.id, goal]));
   const completion = detail?.milestones ?? [];
   const completedCount = completion.filter(item => item.is_completed).length;
+  const unpinLabel = en ? "Unpin" : "해제";
   const renderPin = (target: PinTarget, title: string, completed = false) => {
     const saved = pins.find(pin => matchesPin(pin, target));
     if (completed || (!saved && date <= today)) return null;
-    const label = saved ? (en ? "Unpin" : "핀 해제") : (en ? "Pin" : "핀");
+    const label = saved ? unpinLabel : (en ? "Pin" : "핀");
     return <button type="button" className="agenda-action" aria-label={`${title} ${label}`}
       aria-pressed={Boolean(saved)} disabled={pinBusy}
       onClick={() => { void onTogglePin(target, saved); }}>{label}</button>;
@@ -92,13 +94,19 @@ export function TodaySidePanel({
             <ul className="agenda-items">
               {pins.map(pin => (
                 <li className="agenda-item" key={pin.id}>
-                  <span className="agenda-item-title"><strong>{pin.title}</strong><small>{formatDate(pin.date)}</small></span>
+                  <span className="agenda-item-title">
+                    <strong>{pin.title}</strong>
+                    <small>
+                      <span>{formatDate(pin.date)}</span>
+                      <span className="agenda-pin-countdown">{formatPinCountdown(pin.date, today)}</span>
+                    </small>
+                  </span>
                   <div className="agenda-actions">
                     {pin.kind !== "holiday" && pin.target_id ? <button type="button" className="agenda-action" aria-label={`${pin.title} ${editLabel}`} onClick={() => {
                       if (pin.kind !== "holiday" && pin.target_id) onEdit(pin.date, { type: pin.kind, id: pin.target_id });
                     }}>{editLabel}</button> : null}
-                    <button type="button" className="agenda-action" aria-label={`${pin.title} ${en ? "Unpin" : "핀 해제"}`}
-                      aria-pressed="true" disabled={pinBusy} onClick={() => { void onTogglePin(pin); }}>{en ? "Unpin" : "핀 해제"}</button>
+                    <button type="button" className="agenda-action" aria-label={`${pin.title} ${unpinLabel}`}
+                      aria-pressed="true" disabled={pinBusy} onClick={() => { void onTogglePin(pin); }}>{unpinLabel}</button>
                   </div>
                 </li>
               ))}

@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useState } from "react";
-import { ExternalLink, LogOut, Monitor, Save, Settings2, SlidersHorizontal, Trash2 } from "lucide-react";
+import { ExternalLink, LogOut, Save, Trash2 } from "lucide-react";
 
 import type { CalendarView, HolidayDisplay, Language, UserSettings, UserSettingsUpdatePayload } from "@/api/types";
 import { CALENDAR_FONT_PRESETS, getCalendarFontPreset, type LocalUiSettings, type LocalUiSettingsPatch } from "@/types/localUiSettings";
@@ -8,6 +8,7 @@ type SettingsPanelProps = {
   settings: UserSettings;
   localUiSettings: LocalUiSettings;
   isLoading: boolean;
+  externalSubmitFormId?: string;
   autoLaunch?: {
     get: () => Promise<{ openAtLogin: boolean }>;
     set: (openAtLogin: boolean) => Promise<{ openAtLogin: boolean }>;
@@ -55,9 +56,6 @@ const labels = {
     logout: "로그아웃",
     deleteAccount: "계정 삭제",
     deleteAccountConfirm: "계정을 삭제하면 목표, 마일스톤, 설정이 모두 삭제됩니다. 계속할까요?",
-    basicSection: "기본 설정",
-    fontSection: "글자 및 화면",
-    advancedSection: "앱 고급 설정",
   },
   en: {
     title: "Settings",
@@ -94,9 +92,6 @@ const labels = {
     logout: "Log out",
     deleteAccount: "Delete account",
     deleteAccountConfirm: "Deleting your account removes goals, milestones, and settings. Continue?",
-    basicSection: "Basic settings",
-    fontSection: "Text and display",
-    advancedSection: "Advanced app settings",
   },
 };
 
@@ -106,6 +101,7 @@ export function SettingsPanel({
   settings,
   localUiSettings,
   isLoading,
+  externalSubmitFormId,
   autoLaunch = window.mileday?.autoLaunch,
   onSave,
   onLocalUiSettingsChange,
@@ -251,12 +247,9 @@ export function SettingsPanel({
 
   return (
     <section className="settings-panel" aria-label={text.title}>
-      <form className="settings-form" onSubmit={handleSubmit}>
-        <div className="settings-section">
-          <div className="settings-section-title">
-            <Monitor size={18} aria-hidden="true" />
-            <h3>{text.basicSection}</h3>
-          </div>
+      <form id={externalSubmitFormId} className="settings-form" onSubmit={handleSubmit}>
+        <fieldset className="settings-section">
+          <legend>{language === "en" ? "Calendar" : "달력"}</legend>
           <label className="settings-field">
             <span>{text.calendarView}</span>
             <select
@@ -302,13 +295,10 @@ export function SettingsPanel({
               <option value="en">{text.english}</option>
             </select>
           </label>
-        </div>
+        </fieldset>
 
-        <div className="settings-section">
-          <div className="settings-section-title">
-            <SlidersHorizontal size={18} aria-hidden="true" />
-            <h3>{text.fontSection}</h3>
-          </div>
+        <fieldset className="settings-section">
+          <legend>{language === "en" ? "Text and display" : "보기"}</legend>
           <label className="settings-field">
             <span>{language === "en" ? "Calendar text size" : "캘린더 글자 크기"}</span>
             <select
@@ -329,44 +319,53 @@ export function SettingsPanel({
               <option value="custom">{language === "en" ? "Custom" : "사용자 지정"}</option>
             </select>
           </label>
-          <label className="settings-field settings-field-range">
-            <span>{text.baseFontSize}</span>
-            <div className="settings-range-row">
-              <input
-                type="range"
-                aria-label={text.baseFontSize}
-                min={Math.min(10, baseFontSize)}
-                max={Math.max(21, baseFontSize)}
-                step={1}
-                value={baseFontSize}
-                disabled={isLoading}
-                onChange={(event) => void handleBaseFontSizeChange(event.target.value)}
-                className="settings-range-input"
-              />
-              <span className="settings-range-value">
-                {baseFontSize}px
-              </span>
-            </div>
-          </label>
-          <label className="settings-field settings-field-range">
-            <span>{text.goalFontSize}</span>
-            <div className="settings-range-row">
-              <input
-                type="range"
-                aria-label={text.goalFontSize}
-                min={Math.min(9, goalFontSize)}
-                max={Math.max(18, goalFontSize)}
-                step={1}
-                value={goalFontSize}
-                disabled={isLoading}
-                onChange={(event) => void handleGoalFontSizeChange(event.target.value)}
-                className="settings-range-input"
-              />
-              <span className="settings-range-value">
-                {goalFontSize}px
-              </span>
-            </div>
-          </label>
+          <div className="widget-settings-font-preview">
+            <time dateTime="2026-11-26" style={{ fontSize: baseFontSize }}>11.26</time>
+            <strong style={{ fontSize: goalFontSize }}>
+              {language === "en" ? "Send presentation materials" : "발표 자료 보내기"}
+            </strong>
+          </div>
+          <details className="widget-settings-font-details">
+            <summary>{language === "en" ? "Adjust text sizes" : "글자 크기 조정"}</summary>
+            <label className="settings-field settings-field-range">
+              <span>{text.baseFontSize}</span>
+              <div className="settings-range-row">
+                <input
+                  type="range"
+                  aria-label={text.baseFontSize}
+                  min={Math.min(10, baseFontSize)}
+                  max={Math.max(21, baseFontSize)}
+                  step={1}
+                  value={baseFontSize}
+                  disabled={isLoading}
+                  onChange={(event) => void handleBaseFontSizeChange(event.target.value)}
+                  className="settings-range-input"
+                />
+                <span className="settings-range-value">
+                  {baseFontSize}px
+                </span>
+              </div>
+            </label>
+            <label className="settings-field settings-field-range">
+              <span>{text.goalFontSize}</span>
+              <div className="settings-range-row">
+                <input
+                  type="range"
+                  aria-label={text.goalFontSize}
+                  min={Math.min(9, goalFontSize)}
+                  max={Math.max(18, goalFontSize)}
+                  step={1}
+                  value={goalFontSize}
+                  disabled={isLoading}
+                  onChange={(event) => void handleGoalFontSizeChange(event.target.value)}
+                  className="settings-range-input"
+                />
+                <span className="settings-range-value">
+                  {goalFontSize}px
+                </span>
+              </div>
+            </label>
+          </details>
           <label className="settings-field settings-field-range">
             <span>{text.opacity}</span>
             <div className="settings-range-row">
@@ -399,13 +398,10 @@ export function SettingsPanel({
               <option value="large">{text.settingsPanelLarge}</option>
             </select>
           </label>
-        </div>
+        </fieldset>
 
-        <div className="settings-section settings-section-advanced">
-          <div className="settings-section-title">
-            <Settings2 size={18} aria-hidden="true" />
-            <h3>{text.advancedSection}</h3>
-          </div>
+        <fieldset className="settings-section settings-section-advanced">
+          <legend>{language === "en" ? "Widget" : "달력 창"}</legend>
           <label className="toggle-row settings-toggle-row">
             <input type="checkbox" aria-label={text.todaySidePanel}
               checked={localUiSettings.todaySidePanelEnabled}
@@ -447,12 +443,14 @@ export function SettingsPanel({
             </span>
           </label>
           {autoLaunchMessage ? <p className="muted-text">{autoLaunchMessage}</p> : null}
-        </div>
+        </fieldset>
 
-        <button type="submit" className="primary-button compact" disabled={isLoading}>
-          <Save size={15} aria-hidden="true" />
-          {isLoading ? text.saving : text.save}
-        </button>
+        {externalSubmitFormId ? null : (
+          <button type="submit" className="primary-button compact" disabled={isLoading}>
+            <Save size={15} aria-hidden="true" />
+            {isLoading ? text.saving : text.save}
+          </button>
+        )}
       </form>
       <a className="survey-button" href={SURVEY_URL} target="_blank" rel="noreferrer">
         <ExternalLink size={16} aria-hidden="true" />

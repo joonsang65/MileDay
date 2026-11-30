@@ -12,6 +12,7 @@ type FloatingPanelProps = {
   placement?: "side" | "center";
   chrome?: "banded" | "plain";
   closeLabel?: string;
+  closeButtonText?: string;
   className?: string;
 };
 
@@ -26,6 +27,7 @@ export function FloatingPanel({
   placement = "side",
   chrome = "banded",
   closeLabel = "닫기",
+  closeButtonText,
   className = "",
 }: FloatingPanelProps) {
   const panelRef = useRef<HTMLElement>(null);
@@ -80,9 +82,13 @@ export function FloatingPanel({
           </div>
           <div className="widget-dialog-actions">
             {headerActions}
-            <button type="button" className="icon-button compact-icon" onClick={onClose} title={closeLabel}>
-              <X size={16} aria-hidden="true" />
-            </button>
+            {closeButtonText ? (
+              <button type="button" className="category-dialog-button" onClick={onClose}>{closeButtonText}</button>
+            ) : (
+              <button type="button" className="icon-button compact-icon" onClick={onClose} title={closeLabel}>
+                <X size={16} aria-hidden="true" />
+              </button>
+            )}
           </div>
         </header>
         <div className="floating-panel-body">{children}</div>
