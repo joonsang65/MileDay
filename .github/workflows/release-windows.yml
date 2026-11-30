@@ -61,7 +61,7 @@ jobs:
         run: |
           gh release view "${{ steps.release_tag.outputs.tag }}" --repo "${{ github.repository }}" *> $null
           if ($LASTEXITCODE -eq 0) {
-            throw "GitHub Release already exists for ${{ steps.release_tag.outputs.tag }}. Delete it intentionally before rerunning this fallback workflow."
+            throw "GitHub Release already exists for ${{ steps.release_tag.outputs.tag }}. Use a new version and tag."
           }
           $global:LASTEXITCODE = 0
 

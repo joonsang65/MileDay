@@ -1,15 +1,7 @@
 # MileDay Windows release
 
-This document describes the transitional Windows EXE release path for MileDay.
-For Microsoft Store submission, use
-`docs/deployment/windows-store-msix.md` first. The MSIX Store workflow is the
-default path because Microsoft Store signs MSIX/AppX packages after
-certification.
-
-The release workflow runs only when `frontend/package.json` or
-`frontend/package-lock.json` is pushed to the `main` branch. The workflow reads
-`frontend/package.json` version `0.1.5`, creates tag `v0.1.5`, and publishes
-that release.
+MileDay distributes a Windows x64 EXE installer. Use the local build to test
+the installer and the Windows Release workflow to publish a signed copy.
 
 ## Local build
 
@@ -17,10 +9,9 @@ Local development and unsigned packaging do not require Azure credentials.
 
 ```powershell
 cd frontend
-npm ci
-npm run build
-npm run verify:package-api
-npm run dist
+npm.cmd ci
+$env:VITE_API_BASE_URL = 'https://mileday.onrender.com'
+npm.cmd run dist
 ```
 
 The local installer is written to `frontend/release`.
@@ -31,22 +22,23 @@ Production EXE release builds run on GitHub Actions with Windows, Azure
 Trusted Signing, Authenticode verification, SHA256 generation, GitHub Release
 upload, and optional Cloudflare R2 upload.
 
-This workflow is manual fallback/debug infrastructure during the MSIX
-transition. It does not run automatically on `main` push.
-
-To release `0.1.5`, push the version change to `main`:
+To prepare a release, update the version, commit it, and push a matching tag.
+For example, to prepare `0.1.6`, run these commands in PowerShell.
 
 ```powershell
 cd frontend
-npm version 0.1.5 --no-git-tag-version
+npm.cmd version 0.1.6 --no-git-tag-version
 cd ..
 git add frontend/package.json frontend/package-lock.json
-git commit -m "chore: release v0.1.5"
+git commit -m "chore: release v0.1.6"
 git push origin main
+git tag v0.1.6
+git push origin v0.1.6
 ```
 
-Do not create the release tag manually. GitHub Actions creates `vX.Y.Z` after
-the quality gate, signing, SHA256 generation, and optional R2 upload succeed.
+In GitHub Actions, run **Windows Release** and enter the tag in `release_tag`.
+The workflow builds the tagged commit and publishes the release after the
+checks pass.
 
 ## Required GitHub secrets
 
@@ -110,9 +102,8 @@ releases/MileDay-Setup-X.Y.Z-x64.exe.sha256.txt
    role on the certificate profile or the minimum appropriate scope.
 5. Add the GitHub secrets and variables listed above.
 
-The paid EXE fallback workflow uses the current electron-builder Azure signing
-configuration. The repository keeps the normal unsigned `npm run dist` path
-intact and uses `npm run dist:signed` only in the manual EXE fallback workflow.
+The Windows Release workflow calls `npm run dist:signed` with the Azure
+Trusted Signing settings. Use `npm run dist` for an unsigned local build.
 
 ## Release quality gate
 
@@ -155,10 +146,10 @@ when R2 is configured, and use the printed SHA256 value.
 
 ## Troubleshooting
 
-Duplicate version:
+### Duplicate GitHub Release
 
-Check whether tag `vX.Y.Z` or GitHub Release `vX.Y.Z` already exists. Bump
-`frontend/package.json` before pushing `main` again.
+If a GitHub Release already exists for the intended tag, prepare a new
+version and tag before rerunning the workflow.
 
 Signing failure:
 
@@ -174,8 +165,3 @@ R2 upload failure:
 
 Check that all R2 secrets and variables are present, the access key can write
 to the bucket, and the public base URL maps to the same bucket path.
-
-Duplicate GitHub Release:
-
-The workflow fails fast when a release or tag already exists for the package
-version. Bump the package version before rerunning from `main`.
