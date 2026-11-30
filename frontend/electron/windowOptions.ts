@@ -1,5 +1,6 @@
-import type { BrowserWindowConstructorOptions } from "electron";
+import type { BrowserWindowConstructorOptions, Rectangle } from "electron";
 import { join } from "node:path";
+import type { ResizeDirection } from "../src/types/windowResize";
 
 export const WINDOW_SIZE_LIMITS = {
   minWidth: 420,
@@ -14,16 +15,13 @@ export function createMainWindowOptions(
   workAreaSize?: { width: number; height: number },
 ): BrowserWindowConstructorOptions {
   const defaultBounds = getDefaultWindowBounds(workAreaSize);
-  const maxBounds = getMaxWindowBounds(workAreaSize);
+  const limits = getWindowSizeLimits(workAreaSize);
   return {
     ...(windowBounds?.x !== undefined ? { x: windowBounds.x } : {}),
     ...(windowBounds?.y !== undefined ? { y: windowBounds.y } : {}),
-    width: clamp(windowBounds?.width ?? defaultBounds.width, WINDOW_SIZE_LIMITS.minWidth, maxBounds.width),
-    height: clamp(windowBounds?.height ?? defaultBounds.height, WINDOW_SIZE_LIMITS.minHeight, maxBounds.height),
-    minWidth: WINDOW_SIZE_LIMITS.minWidth,
-    minHeight: WINDOW_SIZE_LIMITS.minHeight,
-    maxWidth: maxBounds.width,
-    maxHeight: maxBounds.height,
+    width: clamp(windowBounds?.width ?? defaultBounds.width, limits.minWidth, limits.maxWidth),
+    height: clamp(windowBounds?.height ?? defaultBounds.height, limits.minHeight, limits.maxHeight),
+    ...limits,
     frame: false,
     resizable: false,
     minimizable: false,
@@ -53,18 +51,47 @@ function getDefaultWindowBounds(workAreaSize?: { width: number; height: number }
   };
 }
 
-export function getMaxWindowBounds(workAreaSize?: { width: number; height: number }) {
-  if (!workAreaSize) {
-    return {
-      width: WINDOW_SIZE_LIMITS.maxWidth,
-      height: WINDOW_SIZE_LIMITS.maxHeight,
-    };
-  }
-
+export function getWindowSizeLimits(workAreaSize?: { width: number; height: number }) {
+  const maxWidth = Math.min(workAreaSize?.width ?? WINDOW_SIZE_LIMITS.maxWidth, WINDOW_SIZE_LIMITS.maxWidth);
+  const maxHeight = Math.min(workAreaSize?.height ?? WINDOW_SIZE_LIMITS.maxHeight, WINDOW_SIZE_LIMITS.maxHeight);
   return {
-    width: Math.max(WINDOW_SIZE_LIMITS.minWidth, Math.min(workAreaSize.width, WINDOW_SIZE_LIMITS.maxWidth)),
-    height: Math.max(WINDOW_SIZE_LIMITS.minHeight, Math.min(workAreaSize.height, WINDOW_SIZE_LIMITS.maxHeight)),
+    minWidth: Math.min(WINDOW_SIZE_LIMITS.minWidth, maxWidth),
+    minHeight: Math.min(WINDOW_SIZE_LIMITS.minHeight, maxHeight),
+    maxWidth,
+    maxHeight,
   };
+}
+
+export function fitWindowBounds(bounds: Rectangle, workArea: Rectangle): Rectangle {
+  const limits = getWindowSizeLimits(workArea);
+  const width = clamp(bounds.width, limits.minWidth, limits.maxWidth);
+  const height = clamp(bounds.height, limits.minHeight, limits.maxHeight);
+  return {
+    x: clamp(bounds.x, workArea.x, workArea.x + workArea.width - width),
+    y: clamp(bounds.y, workArea.y, workArea.y + workArea.height - height),
+    width,
+    height,
+  };
+}
+
+export function resizeWindowBounds(
+  start: Rectangle,
+  direction: ResizeDirection,
+  dx: number,
+  dy: number,
+  workArea: Rectangle,
+): Rectangle {
+  const limits = getWindowSizeLimits(workArea);
+  const fromLeft = direction.includes("w");
+  const fromTop = direction.includes("n");
+  const width = clamp(start.width + (fromLeft ? -dx : direction.includes("e") ? dx : 0), limits.minWidth, limits.maxWidth);
+  const height = clamp(start.height + (fromTop ? -dy : direction.includes("s") ? dy : 0), limits.minHeight, limits.maxHeight);
+  return fitWindowBounds({
+    x: fromLeft ? start.x + start.width - width : start.x,
+    y: fromTop ? start.y + start.height - height : start.y,
+    width,
+    height,
+  }, workArea);
 }
 
 function clamp(value: number, min: number, max: number) {

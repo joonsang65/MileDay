@@ -19,6 +19,8 @@ vi.mock("node:fs", () => {
   return { ...fs, default: fs };
 });
 vi.mock("electron", () => {
+  const workArea = { x: 0, y: 0, width: 1920, height: 1080 };
+  const display = { bounds: workArea, workArea, workAreaSize: workArea };
   const electron = {
   app: { getPath: () => "C:/fake-mileday", whenReady: () => Promise.resolve(), on: vi.fn(), setAppUserModelId: vi.fn() },
   ipcMain: { handle: (name: string, handler: (...args: unknown[]) => unknown) => state.handlers.set(name, handler) },
@@ -28,7 +30,12 @@ vi.mock("electron", () => {
   Tray: class { setToolTip() {} setContextMenu() {} on() {} },
   Menu: { buildFromTemplate: vi.fn() },
   safeStorage: {},
-  screen: { getPrimaryDisplay: () => ({ workAreaSize: { width: 1920, height: 1080 } }) },
+  screen: {
+    getPrimaryDisplay: () => display,
+    getAllDisplays: () => [display],
+    getDisplayMatching: () => display,
+    on: vi.fn(),
+  },
   };
   return { ...electron, default: electron };
 });

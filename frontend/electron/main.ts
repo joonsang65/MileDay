@@ -3,7 +3,7 @@ import { existsSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 
 import { join } from "node:path";
 
 import { getAutoLaunchState, setAutoLaunchState } from "./autoLaunch";
-import { createMainWindowOptions, getMaxWindowBounds, WINDOW_SIZE_LIMITS } from "./windowOptions";
+import { createMainWindowOptions, fitWindowBounds, getWindowSizeLimits, resizeWindowBounds } from "./windowOptions";
 import { DEFAULT_LOCAL_UI_SETTINGS, type LocalUiFontSizePayload, type LocalUiSettings } from "../src/types/localUiSettings";
 import { isResizeDirection, type ResizeDirection } from "../src/types/windowResize";
 
@@ -183,54 +183,24 @@ function normalizeWindowBounds(value: unknown): StoredLocalUiSettings["windowBou
   return {
     ...(Number.isFinite(x) ? { x: Math.round(x) } : {}),
     ...(Number.isFinite(y) ? { y: Math.round(y) } : {}),
-    width: Math.max(WINDOW_SIZE_LIMITS.minWidth, Math.round(width)),
-    height: Math.max(WINDOW_SIZE_LIMITS.minHeight, Math.round(height)),
+    width: Math.max(1, Math.round(width)),
+    height: Math.max(1, Math.round(height)),
   };
 }
 
-function clampWindowBounds(
-  bounds: ResizeSession["bounds"],
-  displaySourceBounds: ResizeSession["bounds"] = bounds,
-): ResizeSession["bounds"] {
-  const workArea = screen.getDisplayMatching(displaySourceBounds).workArea;
-  const maxBounds = getMaxWindowBounds(workArea);
-  const width = Math.min(Math.max(WINDOW_SIZE_LIMITS.minWidth, bounds.width), maxBounds.width);
-  const height = Math.min(Math.max(WINDOW_SIZE_LIMITS.minHeight, bounds.height), maxBounds.height);
-  const maxX = workArea.x + workArea.width - width;
-  const maxY = workArea.y + workArea.height - height;
-
-  return {
-    x: Math.min(Math.max(bounds.x, workArea.x), Math.max(workArea.x, maxX)),
-    y: Math.min(Math.max(bounds.y, workArea.y), Math.max(workArea.y, maxY)),
-    width,
-    height,
-  };
+function getWindowDisplay(bounds?: StoredLocalUiSettings["windowBounds"]) {
+  if (bounds?.x === undefined || bounds.y === undefined) return screen.getPrimaryDisplay();
+  const { x, y, width, height } = bounds;
+  const intersectsDisplay = screen.getAllDisplays().some(({ bounds: display }) =>
+    x < display.x + display.width && x + width > display.x &&
+    y < display.y + display.height && y + height > display.y,
+  );
+  return intersectsDisplay ? screen.getDisplayMatching({ x, y, width, height }) : screen.getPrimaryDisplay();
 }
 
 function applyResize(direction: ResizeDirection, startBounds: ResizeSession["bounds"], dx: number, dy: number) {
-  const nextBounds = { ...startBounds };
-
-  if (direction.includes("e")) {
-    nextBounds.width = Math.max(WINDOW_SIZE_LIMITS.minWidth, startBounds.width + dx);
-  }
-
-  if (direction.includes("s")) {
-    nextBounds.height = Math.max(WINDOW_SIZE_LIMITS.minHeight, startBounds.height + dy);
-  }
-
-  if (direction.includes("w")) {
-    const width = Math.max(WINDOW_SIZE_LIMITS.minWidth, startBounds.width - dx);
-    nextBounds.x = startBounds.x + (startBounds.width - width);
-    nextBounds.width = width;
-  }
-
-  if (direction.includes("n")) {
-    const height = Math.max(WINDOW_SIZE_LIMITS.minHeight, startBounds.height - dy);
-    nextBounds.y = startBounds.y + (startBounds.height - height);
-    nextBounds.height = height;
-  }
-
-  setClampedWindowBounds(nextBounds);
+  const { workArea } = getWindowDisplay(startBounds);
+  setClampedWindowBounds(resizeWindowBounds(startBounds, direction, dx, dy, workArea), workArea);
 }
 
 function saveCurrentWindowBounds(): void {
@@ -242,15 +212,32 @@ function saveCurrentWindowBounds(): void {
 
 function setClampedWindowBounds(
   bounds: ResizeSession["bounds"],
-  displaySourceBounds: ResizeSession["bounds"] = bounds,
+  workArea = getWindowDisplay(bounds).workArea,
 ): void {
   if (!mainWindow || mainWindow.isDestroyed()) {
     return;
   }
 
   isApplyingWindowBounds = true;
-  mainWindow.setBounds(clampWindowBounds(bounds, displaySourceBounds));
-  isApplyingWindowBounds = false;
+  try {
+    const { minWidth, minHeight, maxWidth, maxHeight } = getWindowSizeLimits(workArea);
+    const [oldMinWidth, oldMinHeight] = mainWindow.getMinimumSize();
+    const [oldMaxWidth, oldMaxHeight] = mainWindow.getMaximumSize();
+    const interimMinWidth = Math.min(oldMinWidth, minWidth);
+    const interimMinHeight = Math.min(oldMinHeight, minHeight);
+    if (oldMinWidth !== interimMinWidth || oldMinHeight !== interimMinHeight) {
+      mainWindow.setMinimumSize(interimMinWidth, interimMinHeight);
+    }
+    if (oldMaxWidth !== maxWidth || oldMaxHeight !== maxHeight) mainWindow.setMaximumSize(maxWidth, maxHeight);
+    if (interimMinWidth !== minWidth || interimMinHeight !== minHeight) mainWindow.setMinimumSize(minWidth, minHeight);
+    const next = fitWindowBounds(bounds, workArea);
+    const current = mainWindow.getBounds();
+    if (current.x !== next.x || current.y !== next.y || current.width !== next.width || current.height !== next.height) {
+      mainWindow.setBounds(next);
+    }
+  } finally {
+    isApplyingWindowBounds = false;
+  }
 }
 
 function applyMove(startBounds: ResizeSession["bounds"], dx: number, dy: number) {
@@ -260,16 +247,20 @@ function applyMove(startBounds: ResizeSession["bounds"], dx: number, dy: number)
       x: startBounds.x + dx,
       y: startBounds.y + dy,
     },
-    startBounds,
   );
 }
 
 function createWindow(): void {
   const uiSettings = readUiSettings();
+  const display = getWindowDisplay(uiSettings.windowBounds);
+  const saved = uiSettings.windowBounds;
+  const bounds = saved?.x !== undefined && saved.y !== undefined
+    ? fitWindowBounds({ x: saved.x, y: saved.y, width: saved.width, height: saved.height }, display.workArea)
+    : saved;
   mainWindow = new BrowserWindow(createMainWindowOptions(
     __dirname,
-    uiSettings.windowBounds,
-    screen.getPrimaryDisplay().workAreaSize,
+    bounds,
+    display.workAreaSize,
   ));
   mainWindow.setResizable(uiSettings.resizeEnabled);
   mainWindow.setOpacity(uiSettings.opacity);
@@ -296,7 +287,7 @@ function createWindow(): void {
   mainWindow.on("ready-to-show", () => {
     // 다른 앱을 사용할 때 MileDay 위젯이 그 위를 덮지 않도록 비활성 상태로 표시한다.
     if (mainWindow) {
-      setClampedWindowBounds(mainWindow.getBounds());
+      setClampedWindowBounds(mainWindow.getBounds(), display.workArea);
     }
     mainWindow?.showInactive();
   });
@@ -479,6 +470,15 @@ app.whenReady().then(() => {
 
   createWindow();
   createTray();
+  function refitWindow() {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      setClampedWindowBounds(mainWindow.getBounds());
+      saveCurrentWindowBounds();
+    }
+  }
+  screen.on("display-added", refitWindow);
+  screen.on("display-removed", refitWindow);
+  screen.on("display-metrics-changed", refitWindow);
 
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) {

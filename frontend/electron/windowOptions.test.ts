@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { createMainWindowOptions } from "./windowOptions";
+import { createMainWindowOptions, fitWindowBounds, resizeWindowBounds } from "./windowOptions";
 
 describe("createMainWindowOptions", () => {
   it("데스크톱 위젯처럼 프레임 없는 비상단 창 옵션을 만든다", () => {
@@ -76,5 +76,34 @@ describe("createMainWindowOptions", () => {
       width: 691,
       height: 518,
     });
+  });
+
+  it("allows a work area smaller than the standard widget minimum", () => {
+    const options = createMainWindowOptions("C:/app/out/main", undefined, { width: 400, height: 280 });
+
+    expect(options).toMatchObject({
+      width: 400,
+      height: 280,
+      minWidth: 400,
+      maxWidth: 400,
+      minHeight: 280,
+      maxHeight: 280,
+    });
+  });
+});
+
+describe("widget work area", () => {
+  const leftMonitor = { x: -1280, y: 0, width: 1280, height: 680 };
+
+  it("restores the widget within a monitor with negative coordinates", () => {
+    expect(fitWindowBounds({ x: -1300, y: 500, width: 560, height: 400 }, leftMonitor))
+      .toEqual({ x: -1280, y: 280, width: 560, height: 400 });
+  });
+
+  it("keeps the opposite corner at the same point when resizing reaches the minimum", () => {
+    const start = { x: -1100, y: 100, width: 600, height: 450 };
+
+    expect(resizeWindowBounds(start, "nw", 400, 300, leftMonitor))
+      .toEqual({ x: -920, y: 250, width: 420, height: 300 });
   });
 });
