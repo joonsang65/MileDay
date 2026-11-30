@@ -57,10 +57,10 @@ function invoke(name: string, value?: unknown) {
 }
 
 describe("Electron local side panel settings", () => {
-  it("defaults missing fields to false and preserves existing settings and window bounds", async () => {
+  it("defaults the agenda to visible and preserves existing settings and window bounds", async () => {
     state.file = JSON.stringify({ baseFontSize: 18, opacity: 0.8, resizeEnabled: true, windowBounds: { x: 20, y: 30, width: 640, height: 480 } });
     await startMain();
-    expect(invoke("ui-settings:get").todaySidePanelEnabled).toBe(false);
+    expect(invoke("ui-settings:get").todaySidePanelEnabled).toBe(true);
     invoke("ui-settings:set-today-side-panel-enabled", true);
     const saved = JSON.parse(state.file!);
     expect(saved).toMatchObject({ todaySidePanelEnabled: true, baseFontSize: 18, opacity: 0.8, resizeEnabled: true, windowBounds: { x: 20, y: 30, width: 640, height: 480 } });

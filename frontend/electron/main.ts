@@ -71,7 +71,9 @@ function readUiSettings(): StoredLocalUiSettings {
       goalFontSize: normalizeFontSize(parsed.goalFontSize, DEFAULT_LOCAL_UI_SETTINGS.goalFontSize),
       settingsPanelSize: normalizeSettingsPanelSize(parsed.settingsPanelSize),
       resizeEnabled: Boolean(parsed.resizeEnabled),
-      todaySidePanelEnabled: parsed.todaySidePanelEnabled === true,
+      todaySidePanelEnabled: typeof parsed.todaySidePanelEnabled === "boolean"
+        ? parsed.todaySidePanelEnabled
+        : DEFAULT_LOCAL_UI_SETTINGS.todaySidePanelEnabled,
       theme: DEFAULT_LOCAL_UI_SETTINGS.theme,
       fontFamily: DEFAULT_LOCAL_UI_SETTINGS.fontFamily,
       opacity: normalizeOpacity(parsed.opacity),

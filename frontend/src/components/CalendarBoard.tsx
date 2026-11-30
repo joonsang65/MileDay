@@ -1,8 +1,9 @@
-import { format, isSameMonth } from "date-fns";
+import { eachDayOfInterval, endOfMonth, endOfWeek, format, isSameMonth, startOfMonth, startOfWeek } from "date-fns";
+import type { CSSProperties } from "react";
 
 import type { CalendarDay, HolidayDisplay, Language, Goal } from "@/api/types";
 import type { CalendarMode } from "@/store/calendarStore";
-import { getMonthGridDays, getWeekDays, getWeekdayLabels, parseDateKey, toDateKey } from "@/utils/date";
+import { getWeekDays, getWeekdayLabels, parseDateKey, toDateKey } from "@/utils/date";
 
 type CalendarBoardProps = {
   mode: CalendarMode;
@@ -14,6 +15,7 @@ type CalendarBoardProps = {
   holidayDisplay: HolidayDisplay;
   language?: Language;
   allGoals?: Goal[];
+  maxEventLabels?: number;
   onSelectDate: (date: string) => void;
 };
 
@@ -60,7 +62,7 @@ const holidayNamesEn: Record<string, string> = {
   "공휴일": "Holiday",
 };
 
-function getHolidayName(name: string | null | undefined, language: Language) {
+export function getHolidayName(name: string | null | undefined, language: Language) {
   if (!name || language !== "en") {
     return name;
   }
@@ -82,12 +84,16 @@ export function CalendarBoard({
   holidayDisplay,
   language = "ko",
   allGoals,
+  maxEventLabels = 2,
   onSelectDate,
 }: CalendarBoardProps) {
   const visible = parseDateKey(visibleDate);
   const dayMap = new Map(days.map((day) => [day.date, day]));
-  const cells =
-    mode === "month" ? getMonthGridDays(visible, weekStartsOn) : getWeekDays(parseDateKey(visibleDate));
+  const cells = mode === "month" ? eachDayOfInterval({
+    start: startOfWeek(startOfMonth(visible), { weekStartsOn }),
+    end: endOfWeek(endOfMonth(visible), { weekStartsOn }),
+  }) : getWeekDays(visible);
+  const gridStyle: CSSProperties & { "--calendar-rows": number } = { "--calendar-rows": cells.length / 7 };
   const weekdayLabels = getWeekdayLabels(weekStartsOn, language);
 
   return (
@@ -102,7 +108,7 @@ export function CalendarBoard({
           );
         })}
       </div>
-      <div className={mode === "month" ? "calendar-grid month" : "calendar-grid week"}>
+      <div className={mode === "month" ? "calendar-grid month" : "calendar-grid week"} style={gridStyle}>
         {cells.map((cellDate) => {
           const dateKey = toDateKey(cellDate);
           const day = dayMap.get(dateKey);
@@ -120,6 +126,7 @@ export function CalendarBoard({
               type="button"
               key={dateKey}
               data-date={dateKey}
+              aria-pressed={isSelected}
               className={[
                 "day-cell",
                 dateKey === today ? "today" : "",
@@ -133,19 +140,20 @@ export function CalendarBoard({
                 .join(" ")}
               onClick={() => onSelectDate(dateKey)}
             >
-              <span className="day-number">{format(cellDate, "d")}</span>
-              {shouldShowHoliday ? (
-                <span className="holiday-name">{getHolidayName(day?.holiday_name, language)}</span>
-              ) : null}
+              <span className="widget-day-heading">
+                <span className="day-number">{format(cellDate, "d")}</span>
+                {shouldShowHoliday ? <span className="holiday-name">{getHolidayName(day?.holiday_name, language)}</span> : null}
+              </span>
               <span className="event-list" aria-hidden="true">
-                {events.slice(0, 3).map((event) => (
+                {events.slice(0, maxEventLabels).map((event) => (
                   <span key={event.id} title={event.title}
                     className={`event-text ${event.completed ? "done-event" : "goal-event"}`}
-                    style={event.completed ? undefined : { color: event.color }}>
+                    style={{ borderInlineStartColor: event.color }}>
                     {event.deadline ? `${language === "en" ? "Due" : "마감"}: ${event.title}` : event.title}
                   </span>
                 ))}
               </span>
+              {events.length > maxEventLabels ? <span className="events-more" aria-hidden="true">+{events.length - maxEventLabels}</span> : null}
               <span className="dot-row" aria-hidden="true">
                 {events.slice(0, 5).map((goal) => (
                   <span key={goal.id} className="dot goal-dot" style={{ background: goal.color }} />

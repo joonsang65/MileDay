@@ -662,6 +662,7 @@ export function useCalendarData({
     handleToggleMilestone,
     hasAppliedInitialSettings,
     invalidateCalendarSession,
+    loadCalendar,
     loadToday,
     milestoneCompletions,
     pendingMilestoneIds,

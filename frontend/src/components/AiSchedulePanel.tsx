@@ -24,6 +24,7 @@ type AiSchedulePanelProps = {
   onSaveDraft: (goal: GoalCreatePayload, milestones: MilestoneCreatePayload[]) => Promise<void>;
   onGeminiDataConsentChange: (isAllowed: boolean) => Promise<void>;
   onClose: () => void;
+  onSwitchToManual?: () => void;
   language: Language;
 };
 
@@ -129,6 +130,7 @@ export function AiSchedulePanel({
   onSaveDraft,
   onGeminiDataConsentChange,
   onClose,
+  onSwitchToManual,
   language,
 }: AiSchedulePanelProps) {
   const text = labels[language];
@@ -293,6 +295,10 @@ export function AiSchedulePanel({
       closeLabel={text.close}
       className="schedule-create-panel"
     >
+      {onSwitchToManual ? <div className="widget-create-modes" role="group" aria-label={language === "en" ? "Creation method" : "일정 추가 방식"}>
+        <button type="button" aria-pressed="false" onClick={onSwitchToManual} disabled={isSaving}>{language === "en" ? "Manual entry" : "직접 입력"}</button>
+        <button type="button" aria-pressed="true">{language === "en" ? "AI suggestion" : "AI 일정 추천"}</button>
+      </div> : null}
       {step === "input" || step === "loading" || step === "error" ? (
         <form className="ai-input-panel" onSubmit={handleInputSubmit} noValidate>
           <p className="muted-text">{text.description}</p>

@@ -84,6 +84,18 @@ export type UserSettings = {
 
 export type UserSettingsUpdatePayload = Partial<UserSettings>;
 
+export type Pin = {
+  id: string;
+  kind: "goal" | "milestone" | "holiday";
+  target_id: string | null;
+  date: string;
+  title: string;
+};
+
+export type PinTarget =
+  | { kind: "goal" | "milestone"; target_id: string; date: string }
+  | { kind: "holiday"; date: string };
+
 export type CalendarDay = Omit<CalendarDayResponse, "goals"> & {
   goals: Goal[];
 };

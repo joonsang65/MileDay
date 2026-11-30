@@ -32,6 +32,7 @@ beforeEach(() => {
   vi.spyOn(apiClient, "loadStoredAccessToken").mockResolvedValue(true);
   vi.spyOn(apiClient, "startSessionRefresh").mockReturnValue(vi.fn());
   vi.spyOn(apiClient, "getSettings").mockResolvedValue(DEFAULT_USER_SETTINGS);
+  vi.spyOn(apiClient, "listPins").mockResolvedValue([]);
   vi.spyOn(apiClient, "listGoals").mockResolvedValue([goal]);
   vi.spyOn(apiClient, "listGoalsWithMilestones").mockResolvedValue([{ ...goal, milestones: [milestone] }]);
   vi.spyOn(apiClient, "getDateCalendar").mockImplementation(async (date) => detail(date));
@@ -80,7 +81,7 @@ describe("desktop date rollover", () => {
     expect(useCalendarStore.getState()).toMatchObject({ selectedDate: after, visibleDate });
     expect(container.querySelector(`[data-date="${after}"]`)).toHaveClass("today");
     expect(container.querySelector(`[data-date="${before}"].today`)).toBeNull();
-    expect(screen.getByRole("complementary")).toHaveTextContent(after);
+    expect(screen.getByRole("complementary").querySelector("time")).toHaveAttribute("datetime", after);
     expect(apiClient.getDateCalendar).toHaveBeenCalledWith(after);
     if (mode === "month") {
       const [year, month] = after.split("-").map(Number);
@@ -104,7 +105,7 @@ describe("desktop date rollover", () => {
     expect(useCalendarStore.getState()).toMatchObject({ selectedDate: "2026-12-10", visibleDate: "2026-12-10" });
     expect(apiClient.getMonthCalendar).toHaveBeenCalledWith(2026, 12);
     expect(apiClient.getDateCalendar).toHaveBeenCalledWith("2027-01-01");
-    expect(screen.getByRole("complementary")).toHaveTextContent("2027-01-01");
+    expect(screen.getByRole("complementary").querySelector("time")).toHaveAttribute("datetime", "2026-12-10");
   });
 
   it("preserves a separately browsed month even when selection follows today", async () => {
@@ -122,14 +123,14 @@ describe("desktop date rollover", () => {
       window.dispatchEvent(new Event("focus"));
     });
     await flush();
-    expect(screen.getByRole("complementary")).toHaveTextContent("2026-10-15");
+    expect(screen.getByRole("complementary").querySelector("time")).toHaveAttribute("datetime", "2026-10-15");
     expect(container.querySelector('[data-date="2026-10-15"]')).toHaveClass("today");
     act(() => {
       vi.setSystemTime(new Date("2026-10-16T00:00:00-04:00"));
       window.dispatchEvent(new Event("focus"));
     });
     await flush();
-    expect(screen.getByRole("complementary")).toHaveTextContent("2026-10-16");
+    expect(screen.getByRole("complementary").querySelector("time")).toHaveAttribute("datetime", "2026-10-16");
     expect(container.querySelector('[data-date="2026-10-16"]')).toHaveClass("today");
   });
 
@@ -137,7 +138,7 @@ describe("desktop date rollover", () => {
     const saving = deferred<Milestone>();
     vi.mocked(apiClient.completeMilestone).mockReturnValueOnce(saving.promise);
     await startAt("2026-10-15");
-    fireEvent.click(within(screen.getByRole("complementary")).getByRole("button", { name: "오늘 작업" }));
+    fireEvent.click(within(screen.getByRole("complementary")).getByRole("checkbox", { name: "오늘 작업" }));
     vi.mocked(apiClient.getMonthCalendar).mockClear();
     vi.mocked(apiClient.getDateCalendar).mockClear();
     await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
@@ -198,6 +199,7 @@ describe("desktop date rollover", () => {
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers(); delete window.mileday; });
 
 async function start() {
+  useCalendarStore.setState({ selectedDate: "2026-10-15", visibleDate: "2026-10-15" });
   render(<App />);
   return within(await screen.findByRole("complementary", { name: "오늘의 일정" }));
 }
@@ -215,61 +217,67 @@ describe("today side panel integration", () => {
         days: [{ ...detail("2026-10-15"), milestones: [item], milestone_count: 1, completed_milestone_count: Number(completed) }],
       };
     };
-    let octoberResponse = prefetch.promise;
-    monthRequest.mockImplementation((year, month) =>
-      year === 2026 && month === 10 ? octoberResponse : defaultMonth(year, month),
-    );
+    let octoberRequests = 0;
+    let octoberCompleted = false;
+    monthRequest.mockImplementation((year, month) => {
+      if (year !== 2026 || month !== 10) return defaultMonth(year, month);
+      return octoberRequests++ === 0 ? prefetch.promise : Promise.resolve(october(octoberCompleted));
+    });
+    vi.mocked(apiClient.completeMilestone).mockImplementation(async (id, completed) => {
+      octoberCompleted = completed;
+      return { ...milestone, id, is_completed: completed };
+    });
 
-    const panel = await start();
+    render(<App />);
     await waitFor(() => expect(monthRequest).toHaveBeenCalledWith(2026, 10));
-    const checkbox = panel.getByRole("button", { name: "오늘 작업" });
+    fireEvent.click(screen.getByRole("button", { name: "오늘" }));
+    const panel = within(await screen.findByRole("complementary", { name: "오늘의 일정" }));
+    const checkbox = await panel.findByRole("checkbox", { name: "오늘 작업" });
     fireEvent.click(checkbox);
     await waitFor(() => {
-      expect(checkbox).toHaveAttribute("aria-pressed", "true");
+      expect(checkbox).toBeChecked();
       expect(checkbox).toBeEnabled();
     });
-    octoberResponse = Promise.resolve(october(true));
     await act(async () => prefetch.resolve(october(false)));
     fireEvent.click(screen.getByRole("button", { name: "오늘" }));
 
     await waitFor(() => {
       const day = within(screen.getByRole("button", { name: "15" }));
       expect(day.getByTitle(milestone.title)).toHaveClass("done-event");
-      expect(panel.getByRole("button", { name: milestone.title })).toHaveAttribute("aria-pressed", "true");
+      expect(panel.getByRole("checkbox", { name: milestone.title })).toBeChecked();
     });
   });
 
-  it("defaults off and does not fetch panel-only data", async () => {
-    vi.mocked(window.mileday!.uiSettings!.get).mockResolvedValue(DEFAULT_LOCAL_UI_SETTINGS);
+  it("does not fetch panel-only data when the panel is disabled", async () => {
+    vi.mocked(window.mileday!.uiSettings!.get).mockResolvedValue(localSettings(false));
     render(<App />);
     await waitFor(() => expect(apiClient.getMonthCalendar).toHaveBeenCalled());
     expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
     expect(apiClient.getDateCalendar).not.toHaveBeenCalledWith("2026-10-15");
   });
 
-  it("stays on today while another month and date are selected, with one goal group", async () => {
+  it("updates the agenda to the selected day", async () => {
     const panel = await start();
-    expect(await panel.findByRole("button", { name: "오늘 작업" })).toBeInTheDocument();
-    expect(panel.getAllByRole("heading", { name: "목표" })).toHaveLength(1);
+    expect(await panel.findByRole("checkbox", { name: milestone.title })).toBeInTheDocument();
     await act(async () => { useCalendarStore.setState({ selectedDate: "2027-01-10", visibleDate: "2027-01-10" }); });
-    expect(panel.getByText("2026-10-15")).toBeInTheDocument();
-    expect(panel.getByRole("button", { name: "오늘 작업" })).toBeInTheDocument();
+    expect(screen.getByRole("complementary").querySelector("time")).toHaveAttribute("datetime", "2027-01-10");
+    expect(panel.queryByRole("checkbox", { name: milestone.title })).not.toBeInTheDocument();
   });
 
   it("optimistically toggles, blocks duplicate clicks, and keeps other milestones usable", async () => {
     const saving = deferred<Milestone>();
     vi.mocked(apiClient.completeMilestone).mockReturnValueOnce(saving.promise);
     const panel = await start();
-    const toggle = await panel.findByRole("button", { name: "오늘 작업" });
+    const toggle = await panel.findByRole("checkbox", { name: "오늘 작업" });
     fireEvent.click(toggle);
-    expect(toggle).toHaveAttribute("aria-pressed", "true");
+    expect(toggle).toBeChecked();
     expect(toggle).toBeDisabled();
     fireEvent.click(toggle);
     expect(apiClient.completeMilestone).toHaveBeenCalledTimes(1);
-    expect(panel.getByRole("button", { name: "다른 작업" })).toBeEnabled();
+    expect(panel.getByRole("checkbox", { name: "다른 작업" })).toBeEnabled();
     await act(async () => saving.resolve({ ...milestone, is_completed: true }));
-    expect(toggle).toHaveAttribute("aria-pressed", "true");
-    expect(panel.getAllByRole("button")[0]).toBe(toggle);
+    expect(toggle).toBeChecked();
+    expect(panel.getByRole("checkbox", { name: milestone.title })).toBe(toggle);
     await waitFor(() => expect(toggle).toBeEnabled());
   });
 
@@ -277,11 +285,11 @@ describe("today side panel integration", () => {
     const saving = deferred<Milestone>();
     vi.mocked(apiClient.completeMilestone).mockReturnValueOnce(saving.promise);
     const panel = await start();
-    const toggle = await panel.findByRole("button", { name: "오늘 작업" });
+    const toggle = await panel.findByRole("checkbox", { name: "오늘 작업" });
     fireEvent.click(toggle);
-    expect(toggle).toHaveAttribute("aria-pressed", "true");
+    expect(toggle).toBeChecked();
     await act(async () => saving.reject(new Error("save failed")));
-    expect(toggle).toHaveAttribute("aria-pressed", "false");
+    expect(toggle).not.toBeChecked();
     act(() => { useCalendarStore.setState({ selectedDate: "2026-10-15", visibleDate: "2026-10-15" }); useUiStore.getState().openDayView(); });
     await waitFor(() => expect(screen.getByRole("dialog")).toBeInTheDocument());
     expect(screen.getByRole("dialog").querySelector(".done")).toBeNull();
@@ -289,23 +297,25 @@ describe("today side panel integration", () => {
 
   it("changes today at the user's midnight and discards the previous day", async () => {
     const panel = await start();
-    await panel.findByRole("button", { name: "오늘 작업" });
+    await panel.findByRole("checkbox", { name: "오늘 작업" });
     act(() => { vi.setSystemTime(new Date("2026-10-16T00:00:01+09:00")); window.dispatchEvent(new Event("focus")); });
-    await waitFor(() => expect(panel.getByText("2026-10-16")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("complementary").querySelector("time")).toHaveAttribute("datetime", "2026-10-16"));
     await waitFor(() => expect(apiClient.getDateCalendar).toHaveBeenCalledWith("2026-10-16"));
-    expect(panel.queryByRole("button", { name: "오늘 작업" })).not.toBeInTheDocument();
+    expect(panel.queryByRole("checkbox", { name: "오늘 작업" })).not.toBeInTheDocument();
   });
 
   it("shows a retry action after a today query fails", async () => {
-    vi.mocked(apiClient.getDateCalendar).mockRejectedValueOnce(new Error("offline"));
+    vi.mocked(apiClient.getDateCalendar).mockRejectedValue(new Error("offline"));
     const panel = await start();
-    fireEvent.click(await panel.findByRole("button", { name: "다시 시도" }));
-    expect(await panel.findByRole("button", { name: "오늘 작업" })).toBeInTheDocument();
+    const retry = await panel.findByRole("button", { name: "다시 시도" });
+    vi.mocked(apiClient.getDateCalendar).mockImplementation(async (date) => detail(date));
+    fireEvent.click(retry);
+    expect(await panel.findByRole("checkbox", { name: "오늘 작업" })).toBeInTheDocument();
   });
 
   it("restores the setting and panel when saving the local option fails", async () => {
     const panel = await start();
-    await panel.findByRole("button", { name: "오늘 작업" });
+    await panel.findByRole("checkbox", { name: "오늘 작업" });
     vi.mocked(window.mileday!.uiSettings!.setTodaySidePanelEnabled).mockRejectedValueOnce(new Error("disk full"));
     act(() => useUiStore.getState().openSettings());
     fireEvent.click(screen.getByRole("checkbox", { name: "오늘의 사이드 패널" }));
@@ -319,23 +329,23 @@ describe("today side panel integration", () => {
     const second = deferred<Milestone>();
     vi.mocked(apiClient.completeMilestone).mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
     const panel = await start();
-    const one = await panel.findByRole("button", { name: "오늘 작업" });
-    const two = panel.getByRole("button", { name: "다른 작업" });
+    const one = await panel.findByRole("checkbox", { name: "오늘 작업" });
+    const two = panel.getByRole("checkbox", { name: "다른 작업" });
     fireEvent.click(one);
     fireEvent.click(two);
     await act(async () => second.resolve({ ...milestone, id: "m2", title: "다른 작업", is_completed: true }));
     await act(async () => first.reject(new Error("failed")));
-    expect(one).toHaveAttribute("aria-pressed", "false");
-    expect(two).toHaveAttribute("aria-pressed", "true");
+    expect(one).not.toBeChecked();
+    expect(two).toBeChecked();
   });
 
   it("reflects the server's final completion value instead of assuming the requested value", async () => {
     vi.mocked(apiClient.completeMilestone).mockResolvedValueOnce({ ...milestone, is_completed: false });
     const panel = await start();
-    const toggle = await panel.findByRole("button", { name: "오늘 작업" });
+    const toggle = await panel.findByRole("checkbox", { name: "오늘 작업" });
     fireEvent.click(toggle);
     await waitFor(() => expect(toggle).toBeEnabled());
-    expect(toggle).toHaveAttribute("aria-pressed", "false");
+    expect(toggle).not.toBeChecked();
   });
 
   it("discards pending today data on logout and on login to another account", async () => {
@@ -343,7 +353,7 @@ describe("today side panel integration", () => {
     vi.mocked(apiClient.getDateCalendar).mockReturnValueOnce(oldRequest.promise);
     vi.spyOn(apiClient, "logout").mockResolvedValue(undefined);
     vi.spyOn(apiClient, "login").mockResolvedValue({ access_token: "new", refresh_token: "new", token_type: "bearer", user: { id: "new", email: "new@example.com" } });
-    await start();
+    render(<App />);
     await waitFor(() => expect(apiClient.getDateCalendar).toHaveBeenCalledWith("2026-10-15"));
     act(() => useUiStore.getState().openSettings());
     fireEvent.click(screen.getByRole("button", { name: "로그아웃" }));
@@ -354,19 +364,19 @@ describe("today side panel integration", () => {
     fireEvent.change(screen.getByLabelText("비밀번호", { selector: "input" }), { target: { value: "password123" } });
     fireEvent.click(screen.getAllByRole("button", { name: "로그인" }).at(-1)!);
     const newPanel = within(await screen.findByRole("complementary"));
-    await newPanel.findByText("오늘 예정된 일정이 없습니다.");
+    await newPanel.findByText("예정된 일정이 없습니다.");
     await act(async () => oldRequest.resolve(detail("2026-10-15")));
     expect(newPanel.queryByText("오늘 작업")).not.toBeInTheDocument();
   });
 
-  it("updates today's panel after adding a milestone while a future date is selected", async () => {
+  it("updates the selected agenda after adding a milestone", async () => {
     const created = { ...milestone, id: "new", title: "추가한 작업" };
     vi.spyOn(apiClient, "createMilestone").mockImplementation(async () => {
       vi.mocked(apiClient.getDateCalendar).mockImplementation(async (date) => date === "2026-10-15" ? { ...detail(date), milestones: [...detail(date).milestones, created] } : detail(date));
       return created;
     });
     const panel = await start();
-    await panel.findByRole("button", { name: "오늘 작업" });
+    await panel.findByRole("checkbox", { name: "오늘 작업" });
     act(() => useUiStore.getState().openManualCreate());
     fireEvent.click(screen.getByRole("button", { name: "기존 목표에 추가" }));
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "g" } });
@@ -374,15 +384,14 @@ describe("today side panel integration", () => {
     fireEvent.change(screen.getByLabelText("이름"), { target: { value: created.title } });
     fireEvent.change(screen.getByLabelText("날짜"), { target: { value: "2026-10-15" } });
     fireEvent.click(screen.getByRole("button", { name: "일정 추가" }));
-    expect(await panel.findByRole("button", { name: created.title })).toBeInTheDocument();
+    expect(await panel.findByRole("checkbox", { name: created.title })).toBeInTheDocument();
     expect(apiClient.createMilestone).toHaveBeenCalledWith("g", expect.objectContaining({ title: created.title, scheduled_date: "2026-10-15" }));
   });
 
-  it("keeps due goals with no milestones visible without a goal completion toggle", async () => {
+  it("keeps due goals visible when they have no milestones", async () => {
     vi.mocked(apiClient.getDateCalendar).mockResolvedValue({ ...detail("2026-10-15"), milestones: [], milestone_count: 0 });
     const panel = await start();
-    expect(await panel.findByRole("heading", { name: "목표" })).toBeInTheDocument();
-    expect(panel.getByText("오늘 마감")).toBeInTheDocument();
-    expect(panel.queryAllByRole("button")).toHaveLength(0);
+    expect(await panel.findByRole("checkbox", { name: "목표" })).toBeInTheDocument();
+    expect(panel.getByText("마감")).toBeInTheDocument();
   });
 });

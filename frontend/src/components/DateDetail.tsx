@@ -28,12 +28,13 @@ type DateDetailProps = {
   quickMenuContent?: ReactNode;
   language?: Language;
   hideHeader?: boolean;
+  initialEditingTarget?: DateEditingTarget;
 };
 
+export type DateEditingTarget = { type: "goal" | "milestone"; id: string };
 type EditingItem =
-  | { type: "goal"; id: string }
+  | DateEditingTarget
   | { type: "new-milestone"; goalId: string }
-  | { type: "milestone"; id: string }
   | null;
 
 type DateGoalGroup = {
@@ -203,8 +204,9 @@ export function DateDetail({
   quickMenuContent,
   language = "ko",
   hideHeader = false,
+  initialEditingTarget,
 }: DateDetailProps) {
-  const [editingItem, setEditingItem] = useState<EditingItem>(null);
+  const [editingItem, setEditingItem] = useState<EditingItem>(initialEditingTarget ?? null);
   const text = dateDetailLabels[language];
   const addLabel = language === "en" ? "Add schedule" : "일정 만들기";
   const goalGroups = getDateGoalGroups(detail, text.noGoal, goals);

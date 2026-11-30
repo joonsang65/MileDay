@@ -4,7 +4,7 @@
 
 /* 기본: font, tokens, 브라우저 reset */
 @font-face {
-  font-family: "MileDayFont";
+  font-family: "Pretendard";
   src: url("./assets/fonts/PretendardVariable.ttf") format("truetype");
   font-weight: 100 900;
   font-style: normal;
@@ -46,15 +46,7 @@
   --sticky-header-safe-area: clamp(44px, 2.71vw, 52px);
   color: var(--text-primary);
   background: var(--bg-app);
-  font-family:
-    "MileDayFont",
-    Inter,
-    Pretendard,
-    system-ui,
-    -apple-system,
-    BlinkMacSystemFont,
-    "Segoe UI",
-    sans-serif;
+  font-family: "Pretendard", system-ui, sans-serif;
   font-weight: 500;
   font-synthesis: weight;
   text-rendering: optimizeLegibility;
@@ -96,8 +88,8 @@
 
 body {
   margin: 0;
-  min-width: 420px;
-  min-height: 300px;
+  min-width: min(420px, 100%);
+  min-height: min(300px, 100vh);
   font-size: var(--app-font-size);
   background: var(--bg-app);
   overflow-x: hidden;

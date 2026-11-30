@@ -14,6 +14,8 @@ import type {
   Milestone,
   MilestoneCreatePayload,
   MilestoneUpdatePayload,
+  Pin,
+  PinTarget,
   SignUpResult,
   UserSettings,
   UserSettingsUpdatePayload,
@@ -273,6 +275,18 @@ export class MileDayApiClient {
 
   getDateCalendar(date: string): Promise<CalendarDateData> {
     return this.request<CalendarDateData>(`/calendar/date/${date}`);
+  }
+
+  listPins(): Promise<Pin[]> {
+    return this.request<Pin[]>("/pins");
+  }
+
+  createPin(target: PinTarget): Promise<Pin> {
+    return this.request<Pin>("/pins", { method: "PUT", body: target });
+  }
+
+  deletePin(id: string): Promise<null> {
+    return this.request<null>(`/pins/${encodeURIComponent(id)}`, { method: "DELETE" });
   }
 
   listGoals(): Promise<Goal[]> {

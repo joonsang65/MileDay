@@ -79,7 +79,7 @@ describe("CalendarBoard", () => {
     expect(screen.getByTitle("초안 작성")).toBeInTheDocument();
     expect(screen.getByText("검토")).toHaveClass("done-event");
 
-    await userEvent.click(screen.getByRole("button", { name: /10 광복절/i }));
+    await userEvent.click(screen.getByRole("button", { name: /^10\s*광복절$/ }));
     expect(onSelectDate).toHaveBeenCalledWith("2026-07-10");
   });
 

@@ -13,6 +13,7 @@ type ManualCreatePanelProps = {
   goals: Goal[];
   onCreateSchedule: (goalPayloadOrId: string | GoalCreatePayload, milestones: MilestoneCreatePayload[]) => Promise<void>;
   onClose: () => void;
+  onSwitchToAi?: () => void;
   language: Language;
 };
 
@@ -98,6 +99,7 @@ export function ManualCreatePanel({
   goals,
   onCreateSchedule,
   onClose,
+  onSwitchToAi,
   language,
 }: ManualCreatePanelProps) {
   const text = labels[language];
@@ -217,6 +219,10 @@ export function ManualCreatePanel({
       closeLabel={text.close}
       className="schedule-create-panel"
     >
+      {onSwitchToAi ? <div className="widget-create-modes" role="group" aria-label={language === "en" ? "Creation method" : "일정 추가 방식"}>
+        <button type="button" aria-pressed="true">{language === "en" ? "Manual entry" : "직접 입력"}</button>
+        <button type="button" aria-pressed="false" onClick={onSwitchToAi} disabled={isLoading}>{language === "en" ? "AI suggestion" : "AI 일정 추천"}</button>
+      </div> : null}
       <form id="manual-create-form" className="panel-form" onSubmit={handleSubmit} noValidate>
         <div className="creation-tabs">
           <button type="button" className={mode === "new" ? "active" : ""} onClick={() => setMode("new")} disabled={isLoading}>

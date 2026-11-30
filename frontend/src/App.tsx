@@ -8,6 +8,7 @@ import type {
   GoalUpdatePayload,
   MilestoneCreatePayload,
   MilestoneUpdatePayload,
+  PinTarget,
   UserSettingsUpdatePayload,
 } from "@/api/types";
 import {
@@ -21,11 +22,12 @@ import {
   removeMilestoneFromDateDetail,
 } from "@/calendar/calendarUpdates";
 import { useCalendarData, type RequestState } from "@/calendar/useCalendarData";
+import { matchesPin, useAgendaPins } from "@/calendar/useAgendaPins";
 import { AuthPanel } from "@/components/AuthPanel";
 import { AiSchedulePanel } from "@/components/AiSchedulePanel";
-import { CalendarBoard } from "@/components/CalendarBoard";
+import { CalendarBoard, getHolidayName } from "@/components/CalendarBoard";
 import { CalendarHeader } from "@/components/CalendarHeader";
-import { DateDetail, dateDetailLabels } from "@/components/DateDetail";
+import { DateDetail, dateDetailLabels, type DateEditingTarget } from "@/components/DateDetail";
 import { FloatingPanel } from "@/components/FloatingPanel";
 import { ManualCreatePanel } from "@/components/ManualCreatePanel";
 import { QuickActionPopover } from "@/components/QuickActionPopover";
@@ -36,13 +38,11 @@ import { LAST_LOGIN_EMAIL_KEY } from "@/config/storageKeys";
 import { useCalendarStore, type CalendarMode } from "@/store/calendarStore";
 import { useUiStore } from "@/store/uiStore";
 import type { AuthLanguage } from "@/types/auth";
-import { DEFAULT_LOCAL_UI_SETTINGS, type LocalUiSettings, type LocalUiSettingsPatch } from "@/types/localUiSettings";
+import { DEFAULT_LOCAL_UI_SETTINGS, getCalendarFontPreset, type LocalUiSettings, type LocalUiSettingsPatch } from "@/types/localUiSettings";
 import { RESIZE_DIRECTIONS, type ResizeDirection } from "@/types/windowResize";
 import { getInitialAuthLanguage } from "@/utils/authLanguage";
 import {
   getWeekStartDate,
-  getMonthLabel,
-  getWeekLabel,
   moveMonth,
   moveWeek,
   parseDateKey,
@@ -66,13 +66,11 @@ const appLabels = {
     closeMenu: "메뉴 닫기",
     settings: "설정",
     close: "닫기",
-    credit: "앱 크레딧",
   },
   en: {
     closeMenu: "Close menu",
     settings: "Settings",
     close: "Close",
-    credit: "App credit",
   },
 };
 
@@ -225,19 +223,23 @@ export default function App() {
     message: null,
     notice: null,
   });
-  const [sidePanelOpen, setSidePanelOpen] = useState(true);
-  const resetTodayView = useCallback(() => setSidePanelOpen(true), []);
+  const [activePanel, setActivePanel] = useState<"calendar" | "agenda">("calendar");
+  const resetTodayView = useCallback(() => setActivePanel("calendar"), []);
   const [localUiSettings, setLocalUiSettings] = useState<LocalUiSettings>(DEFAULT_LOCAL_UI_SETTINGS);
   const [isDateDetailEditing, setIsDateDetailEditing] = useState(false);
+  const [dateEditingTarget, setDateEditingTarget] = useState<DateEditingTarget>();
   const [isDayViewQuickMenuOpen, setIsDayViewQuickMenuOpen] = useState(false);
   const { overlayMode, openManualCreate, openAiCreate, openSettings, openDayView, openGoalList, closeOverlay } = useUiStore();
   const handleWindowMoveStart = useWindowMoveDrag();
 
   useEffect(() => {
-    document.documentElement.style.setProperty("--app-font-size", `${localUiSettings.baseFontSize}px`);
-    document.documentElement.style.setProperty("--goal-font-size", `${localUiSettings.goalFontSize}px`);
-    document.documentElement.dataset.settingsPanelSize = localUiSettings.settingsPanelSize;
-  }, [localUiSettings.baseFontSize, localUiSettings.goalFontSize, localUiSettings.settingsPanelSize]);
+    const base = Math.min(21, Math.max(10, localUiSettings.baseFontSize));
+    const schedule = Math.min(18, Math.max(9, localUiSettings.goalFontSize));
+    document.documentElement.style.setProperty("--date-font-size", `${base}px`);
+    document.documentElement.style.setProperty("--calendar-event-size", `${schedule}px`);
+    const controls = getCalendarFontPreset(base, schedule)?.[1].controls ?? 12;
+    document.documentElement.style.setProperty("--widget-control-size", `${controls}px`);
+  }, [localUiSettings.baseFontSize, localUiSettings.goalFontSize]);
 
   useEffect(() => {
     const keyboardFocusRequired = !isAuthenticated || overlayMode !== "none" || isDateDetailEditing;
@@ -303,6 +305,7 @@ export default function App() {
     handleToggleMilestone,
     hasAppliedInitialSettings,
     invalidateCalendarSession,
+    loadCalendar,
     loadToday,
     milestoneCompletions,
     pendingMilestoneIds,
@@ -325,12 +328,51 @@ export default function App() {
     onTodayViewReset: resetTodayView,
   });
 
-  const headerLabel = useMemo(() => {
-    if (mode === "month") {
-      return getMonthLabel(parseDateKey(visibleDate), userSettings.language);
-    }
-    return getWeekLabel(parseDateKey(visibleDate), userSettings.language);
-  }, [mode, userSettings.language, visibleDate]);
+  const { pins, isSaving: pinBusy, saveFailed: pinError, changePin, refresh: refreshPins } = useAgendaPins(isAuthenticated, todayKey);
+  const locale = userSettings.language === "en" ? "en-US" : "ko-KR";
+  const monthTitle = useMemo(() => {
+    const date = parseDateKey(visibleDate);
+    return {
+      year: String(date.getFullYear()),
+      month: date.toLocaleDateString(locale, { month: "long" }),
+      shortMonth: date.toLocaleDateString(locale, { month: "short" }),
+    };
+  }, [locale, visibleDate]);
+  const selectedDay = calendarData?.days.find(day => day.date === selectedDate);
+  const holidayName = selectedDay?.is_holiday
+    ? getHolidayName(selectedDay.holiday_name, userSettings.language) ?? (userSettings.language === "en" ? "Public holiday" : "공휴일")
+    : null;
+  const matchingDetail = dateDetail?.date === selectedDate ? dateDetail : null;
+  const agendaDetail = matchingDetail ?? (selectedDate === todayKey && todayDetail?.date === selectedDate ? todayDetail : null);
+  const agendaError = agendaDetail ? null : requestState.message ?? (selectedDate === todayKey ? todayRequest.error : null);
+  const isAgendaLoading = !agendaError && !agendaDetail && (requestState.isLoading || !hasAppliedInitialSettings);
+
+  const previousOverlay = useRef(overlayMode);
+  useEffect(() => {
+    if (previousOverlay.current !== "none" && overlayMode === "none") void refreshPins();
+    previousOverlay.current = overlayMode;
+  }, [overlayMode, refreshPins]);
+
+  const editingSchedule = dateEditingTarget?.type === "goal"
+    ? agendaDetail?.goals.find(goal => goal.id === dateEditingTarget.id)
+    : agendaDetail?.milestones.find(milestone => milestone.id === dateEditingTarget?.id);
+  const editorPinTarget: PinTarget | undefined = dateEditingTarget && editingSchedule && !editingSchedule.is_completed
+    ? { kind: dateEditingTarget.type, target_id: dateEditingTarget.id, date: selectedDate }
+    : !dateEditingTarget && holidayName ? { kind: "holiday", date: selectedDate } : undefined;
+  const editorPin = editorPinTarget && pins.find(pin => matchesPin(pin, editorPinTarget));
+  const editorPinLabel = editorPin
+    ? (userSettings.language === "en" ? "Unpin" : "핀 해제")
+    : (userSettings.language === "en" ? "Pin" : "핀");
+
+  async function toggleAgendaGoal(id: string, completed: boolean) {
+    await handleToggleGoal(id, completed);
+    void refreshPins();
+  }
+
+  async function toggleAgendaMilestone(id: string, completed: boolean) {
+    await handleToggleMilestone(id, completed);
+    void refreshPins();
+  }
 
   const draftAvailability = useMemo<AiScheduleDraftRequest["availability"]>(() => {
     const sourceDates = (calendarData?.days ?? [])
@@ -349,21 +391,6 @@ export default function App() {
       setIsDayViewQuickMenuOpen(false);
     }
   }, [overlayMode]);
-
-  useEffect(() => {
-    if (overlayMode === "none") {
-      return undefined;
-    }
-
-    function handleEscape(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        closeOverlay();
-      }
-    }
-
-    document.addEventListener("keydown", handleEscape);
-    return () => document.removeEventListener("keydown", handleEscape);
-  }, [closeOverlay, overlayMode]);
 
   async function handleLogin(email: string, password: string, rememberLogin: boolean) {
     setRequestState({ isLoading: true, message: null, notice: null });
@@ -410,13 +437,29 @@ export default function App() {
     }
   }
 
-  function handleSelectDate(date: string) {
+  function updateSelection(date: string) {
     selectDate(date);
     if (mode === "week") {
       setVisibleDate(getWeekStartDate(date, weekStartsOn));
+    } else if (visibleDate.slice(0, 7) !== date.slice(0, 7)) {
+      setVisibleDate(date);
     }
+  }
+
+  function openSelectedDayDetails(date: string, target?: DateEditingTarget) {
+    updateSelection(date);
+    setDateEditingTarget(target);
     setIsDayViewQuickMenuOpen(false);
     openDayView();
+  }
+
+  function handleSelectDate(date: string) {
+    if (!localUiSettings.todaySidePanelEnabled) {
+      openSelectedDayDetails(date);
+      return;
+    }
+    updateSelection(date);
+    setActivePanel("agenda");
   }
 
   async function handleDeleteAccount() {
@@ -667,6 +710,7 @@ export default function App() {
       storeUserSettings(settings);
       applySettingsToCalendar(settings);
       setRequestState({ isLoading: false, message: null, notice: null });
+      closeOverlay();
       refreshCalendarInBackground();
     } catch (error) {
       setRequestState({ isLoading: false, message: getUserFacingErrorMessage(error, userSettings.language), notice: null });
@@ -754,29 +798,32 @@ export default function App() {
   }
 
   return (
-    <main className="app-shell">
-      {/*
-        Logged-in UI uses the saved app language from settings. The login screen
-        keeps its own local language before settings are available.
-      */}
+    <main className="app-shell mockup-widget" lang={userSettings.language} data-active-panel={activePanel}>
       <WindowResizeHandles enabled={localUiSettings.resizeEnabled} />
       <CalendarHeader
-        label={headerLabel}
+        label={`${monthTitle.year} ${monthTitle.month}`}
+        monthTitle={monthTitle}
         mode={mode}
         onModeChange={handleModeChange}
         onPrevious={() => handleMove(-1)}
         onNext={() => handleMove(1)}
         onToday={handleToday}
         onOpenSettings={openSettings}
+        onOpenCreate={openManualCreate}
+        onOpenSchedules={openGoalList}
         onWindowMoveStart={handleWindowMoveStart}
         language={userSettings.language}
       />
       {requestState.message ? <p className="toast-error">{requestState.message}</p> : null}
-      <div className={`workspace planner-workspace ${localUiSettings.todaySidePanelEnabled ? "has-today-panel" : ""} ${sidePanelOpen ? "today-panel-open" : ""}`}>
-        {localUiSettings.todaySidePanelEnabled ? <button type="button" className="today-panel-toggle ghost-button"
-          aria-expanded={sidePanelOpen} onClick={() => setSidePanelOpen((open) => !open)}>
-          {userSettings.language === "en" ? "Today's schedule" : "\uC624\uB298\uC758 \uC77C\uC815"}
-        </button> : null}
+      <div className="widget-panel-switch" role="group" aria-label={userSettings.language === "en" ? "Widget panel" : "위젯 화면"}>
+        <button type="button" aria-pressed={activePanel === "calendar"} onClick={() => setActivePanel("calendar")}>
+          {userSettings.language === "en" ? "Calendar" : "달력"}
+        </button>
+        <button type="button" aria-pressed={activePanel === "agenda"} onClick={() => setActivePanel("agenda")}>
+          {userSettings.language === "en" ? "Agenda" : "일정"}
+        </button>
+      </div>
+      <div className={`workspace planner-workspace widget-workspace ${localUiSettings.todaySidePanelEnabled ? "has-today-panel" : ""}`}>
         <div className="primary-pane">
           <CalendarBoard
             mode={mode}
@@ -789,22 +836,22 @@ export default function App() {
             language={userSettings.language}
             onSelectDate={handleSelectDate}
             allGoals={allGoals}
+            maxEventLabels={localUiSettings.goalFontSize > 12 ? 1 : 2}
           />
+          <button className="widget-agenda-peek" type="button" onClick={() => setActivePanel("agenda")}>
+            <span>{agendaDetail?.milestones[0]?.title ?? (userSettings.language === "en" ? "View schedule" : "일정 보기")}</span>
+            <span>{(agendaDetail?.milestones.length ?? 0) + (agendaDetail?.goals.length ?? 0)}</span>
+          </button>
         </div>
-        {localUiSettings.todaySidePanelEnabled ? <TodaySidePanel today={todayKey}
-          detail={todayDetail?.date === todayKey ? todayDetail : null} goals={allGoals}
-          language={userSettings.language} isLoading={todayRequest.isLoading || !hasAppliedInitialSettings} error={todayRequest.error}
-          pendingIds={pendingMilestoneIds} onRetry={() => { void loadToday(true); }} onToggleMilestone={handleToggleMilestone} /> : null}
+        {localUiSettings.todaySidePanelEnabled || activePanel === "agenda" ? <TodaySidePanel date={selectedDate} today={todayKey} detail={agendaDetail} holidayName={holidayName} goals={allGoals}
+          language={userSettings.language} isLoading={isAgendaLoading} error={agendaError}
+          pendingIds={pendingMilestoneIds} onRetry={() => {
+            void loadCalendar({ force: true });
+            if (selectedDate === todayKey) void loadToday(true);
+          }} onEdit={openSelectedDayDetails}
+          pins={pins} pinBusy={pinBusy} pinError={pinError} onTogglePin={changePin}
+          onToggleGoal={toggleAgendaGoal} onToggleMilestone={toggleAgendaMilestone} /> : null}
       </div>
-      <footer className="app-credit" aria-label={appLabels[userSettings.language].credit}>
-        <strong>mileday</strong>
-        <span>
-          made by 노준상 ·{" "}
-          <a href="https://github.com/joonsang65/MileDay" target="_blank" rel="noreferrer">
-            joonsang65/MileDay
-          </a>
-        </span>
-      </footer>
       {overlayMode === "settings" ? (
         <FloatingPanel
           title={appLabels[userSettings.language].settings}
@@ -833,6 +880,7 @@ export default function App() {
           goals={allGoals}
           onCreateSchedule={handleCreateManualSchedule}
           onClose={closeOverlay}
+          onSwitchToAi={openAiCreate}
           language={userSettings.language}
         />
       ) : null}
@@ -848,6 +896,7 @@ export default function App() {
           onSaveDraft={handleSaveAiDraft}
           onGeminiDataConsentChange={handleGeminiDataConsentChange}
           onClose={closeOverlay}
+          onSwitchToManual={openManualCreate}
           language={userSettings.language}
         />
       ) : null}
@@ -875,14 +924,21 @@ export default function App() {
           closeLabel={appLabels[userSettings.language].close}
           placement="center"
           className="goal-list-modal-panel date-detail-floating-panel"
+          headerActions={editorPinTarget && (selectedDate > todayKey || editorPin) ? (
+            <button type="button" className="agenda-action" aria-pressed={Boolean(editorPin)} disabled={pinBusy}
+              onClick={() => { void changePin(editorPinTarget, editorPin); }}>{editorPinLabel}</button>
+          ) : null}
         >
+          {pinError ? <p role="alert" className="error-text">{userSettings.language === "en" ? "The pin could not be saved." : "핀 상태를 저장하지 못했습니다."}</p> : null}
+          {!dateEditingTarget && holidayName ? <h3 className="agenda-title">{holidayName}</h3> : null}
           <DateDetail
+            initialEditingTarget={dateEditingTarget}
             pendingMilestoneIds={pendingMilestoneIds}
             detail={dateDetail}
             goals={allGoals}
             isLoading={requestState.isLoading && !dateDetail}
-            onToggleGoal={handleToggleGoal}
-            onToggleMilestone={handleToggleMilestone}
+            onToggleGoal={toggleAgendaGoal}
+            onToggleMilestone={toggleAgendaMilestone}
             onUpdateGoal={handleUpdateGoal}
             onDeleteGoal={handleDeleteGoal}
             onCreateMilestone={handleCreateMilestone}

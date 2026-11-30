@@ -2,7 +2,7 @@ import { FormEvent, useEffect, useState } from "react";
 import { ExternalLink, LogOut, Monitor, Save, Settings2, SlidersHorizontal, Trash2 } from "lucide-react";
 
 import type { CalendarView, HolidayDisplay, Language, UserSettings, UserSettingsUpdatePayload } from "@/api/types";
-import type { LocalUiSettings, LocalUiSettingsPatch } from "@/types/localUiSettings";
+import { CALENDAR_FONT_PRESETS, getCalendarFontPreset, type LocalUiSettings, type LocalUiSettingsPatch } from "@/types/localUiSettings";
 
 type SettingsPanelProps = {
   settings: UserSettings;
@@ -309,14 +309,34 @@ export function SettingsPanel({
             <SlidersHorizontal size={18} aria-hidden="true" />
             <h3>{text.fontSection}</h3>
           </div>
+          <label className="settings-field">
+            <span>{language === "en" ? "Calendar text size" : "캘린더 글자 크기"}</span>
+            <select
+              value={getCalendarFontPreset(baseFontSize, goalFontSize)?.[0] ?? "custom"}
+              disabled={isLoading || !onLocalUiSettingsChange}
+              onChange={(event) => {
+                const preset = Object.entries(CALENDAR_FONT_PRESETS).find(([key]) => key === event.target.value)?.[1];
+                if (preset) {
+                  setBaseFontSize(preset.baseFontSize);
+                  setGoalFontSize(preset.goalFontSize);
+                  void onLocalUiSettingsChange?.({ baseFontSize: preset.baseFontSize, goalFontSize: preset.goalFontSize });
+                }
+              }}
+            >
+              <option value="standard">{language === "en" ? "Default" : "기본"}</option>
+              <option value="large">{language === "en" ? "Large" : "크게"}</option>
+              <option value="veryLarge">{language === "en" ? "Extra large" : "아주 크게"}</option>
+              <option value="custom">{language === "en" ? "Custom" : "사용자 지정"}</option>
+            </select>
+          </label>
           <label className="settings-field settings-field-range">
             <span>{text.baseFontSize}</span>
             <div className="settings-range-row">
               <input
                 type="range"
                 aria-label={text.baseFontSize}
-                min={1}
-                max={25}
+                min={Math.min(10, baseFontSize)}
+                max={Math.max(21, baseFontSize)}
                 step={1}
                 value={baseFontSize}
                 disabled={isLoading}
@@ -334,8 +354,8 @@ export function SettingsPanel({
               <input
                 type="range"
                 aria-label={text.goalFontSize}
-                min={1}
-                max={25}
+                min={Math.min(9, goalFontSize)}
+                max={Math.max(18, goalFontSize)}
                 step={1}
                 value={goalFontSize}
                 disabled={isLoading}
