@@ -21,8 +21,7 @@ module.exports = {
   ...packageJson.build,
   win: {
     ...packageJson.build.win,
-    sign: {
-      type: "azure",
+    azureSignOptions: {
       endpoint: process.env.AZURE_TRUSTED_SIGNING_ENDPOINT,
       codeSigningAccountName: process.env.AZURE_TRUSTED_SIGNING_ACCOUNT_NAME,
       certificateProfileName:
