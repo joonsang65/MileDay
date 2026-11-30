@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 import { resolve, extname, sep } from "node:path";
 import { chromium } from "playwright";
 
-/* global window, document, URL */
+/* global window, URL */
 
 const root = resolve("out/renderer");
 const artifacts = resolve("../artifacts/today-panel");
