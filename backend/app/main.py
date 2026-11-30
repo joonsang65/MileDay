@@ -18,6 +18,7 @@ from api.routers.calendar import router as calendar_router
 from api.routers.external_calender import router as external_calender_router
 from api.routers.goals import router as goals_router
 from api.routers.milestones import router as milestones_router
+from api.routers.pins import router as pins_router
 from api.routers.push import router as push_router
 from api.routers.schedule_assistant import router as schedule_assistant_router
 from api.routers.settings import router as settings_router
@@ -102,6 +103,7 @@ app.include_router(settings_router)
 app.include_router(external_calender_router)
 app.include_router(schedule_assistant_router)
 app.include_router(push_router)
+app.include_router(pins_router)
 
 if __name__ == "__main__":
     uvicorn.run(
