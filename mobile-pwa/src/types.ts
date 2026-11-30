@@ -32,6 +32,32 @@ export type CalendarDateData = {
   milestones: Milestone[];
 };
 
+export type PinTarget =
+  | { kind: "goal" | "milestone"; target_id: string; date: string }
+  | { kind: "holiday"; date: string };
+
+export type Pin = {
+  id: string;
+  kind: PinTarget["kind"];
+  target_id: string | null;
+  date: string;
+  title: string;
+};
+
+export type ScheduleGoalInput = Pick<Goal, "title" | "deadline" | "color">;
+export type ScheduleMilestoneInput = Pick<Milestone, "title" | "scheduled_date" | "color">;
+
+export type ScheduleDraft = {
+  goal: Pick<Goal, "title" | "deadline">;
+  milestones: {
+    client_id: string;
+    title: string;
+    scheduled_date: string;
+    selected: boolean;
+  }[];
+  validation: { is_valid: boolean; failure_codes: string[]; warnings: string[] };
+};
+
 export type NotificationSettings = {
   user_id: string;
   enabled: boolean;

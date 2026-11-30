@@ -1,4 +1,4 @@
-import { addDays, addMonths, eachDayOfInterval, endOfMonth, format, isSameMonth, parseISO, startOfMonth, startOfWeek, subMonths } from "date-fns";
+import { addDays, addMonths, eachDayOfInterval, endOfMonth, endOfWeek, format, isSameMonth, parseISO, startOfMonth, startOfWeek, subMonths } from "date-fns";
 
 export function todayKey() {
   // Date-only API keys, calendar arithmetic, and rollover all use device-local time.
@@ -70,8 +70,10 @@ export function displayDate(value: string) {
 }
 
 export function monthGrid(value: Date) {
-  const start = startOfWeek(startOfMonth(value), { weekStartsOn: 0 });
-  return eachDayOfInterval({ start, end: addDays(start, 41) });
+  return eachDayOfInterval({
+    start: startOfWeek(startOfMonth(value), { weekStartsOn: 0 }),
+    end: endOfWeek(endOfMonth(value), { weekStartsOn: 0 }),
+  });
 }
 
 export function moveMonth(value: Date, direction: -1 | 1) {

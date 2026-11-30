@@ -4,7 +4,14 @@ import type {
   CalendarDateData,
   CalendarMonthData,
   NotificationSettings,
+  Goal,
+  Milestone,
+  Pin,
+  PinTarget,
   PushConfig,
+  ScheduleDraft,
+  ScheduleGoalInput,
+  ScheduleMilestoneInput,
 } from "./types";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:8000";
@@ -233,6 +240,45 @@ export class ApiClient {
 
   getMonth(year: number, month: number) {
     return this.request<CalendarMonthData>(`/calendar/month?year=${year}&month=${month}`);
+  }
+
+  getPins() {
+    return this.request<Pin[]>("/pins");
+  }
+
+  addPin(target: PinTarget) {
+    return this.request<Pin>("/pins", { method: "PUT", body: target });
+  }
+
+  removePin(id: string) {
+    return this.request<null>(`/pins/${encodeURIComponent(id)}`, { method: "DELETE" });
+  }
+
+  getGoals() {
+    return this.request<Goal[]>("/goals");
+  }
+
+  createGoal(body: ScheduleGoalInput) {
+    return this.request<Goal>("/goals", { method: "POST", body });
+  }
+
+  createMilestone(goalId: string, body: ScheduleMilestoneInput) {
+    return this.request<Milestone>(`/goals/${encodeURIComponent(goalId)}/milestones`, { method: "POST", body });
+  }
+
+  getScheduleSettings() {
+    return this.request<{ timezone: string; gemini_data_consent: boolean }>("/settings");
+  }
+
+  setGeminiConsent(allowed: boolean) {
+    return this.request<{ timezone: string; gemini_data_consent: boolean }>("/settings", {
+      method: "PATCH",
+      body: { gemini_data_consent: allowed },
+    });
+  }
+
+  draftSchedule(body: { prompt: string; today: string; timezone: string; availability: { date: string; available_minutes: number }[] }) {
+    return this.request<ScheduleDraft>("/ai/schedule/draft", { method: "POST", body });
   }
 
   getPushConfig() {

@@ -1,39 +1,54 @@
 import React from "react";
-import { Bell, LogOut } from "lucide-react";
 
 import { api } from "../api";
+import { CalendarDialog } from "../components/CalendarDialog";
 import { clearMonthCache } from "../month-cache";
 import { disablePush, enablePush, isPushSupported } from "../push";
 import type { NotificationSettings } from "../types";
 
-export function SettingsView({ onLogout }: { onLogout: () => void }) {
+export type CalendarTextSize = "standard" | "large" | "larger";
+
+export function SettingsView({ frame, textSize, onSave, onClose, onLogout }: {
+  frame: React.RefObject<HTMLElement>;
+  textSize: CalendarTextSize;
+  onSave: (size: CalendarTextSize) => void;
+  onClose: () => void;
+  onLogout: () => void;
+}) {
   const [settings, setSettings] = React.useState<NotificationSettings | null>(null);
   const [message, setMessage] = React.useState("");
   const mutationId = React.useRef(0);
+  const [draftSize, setDraftSize] = React.useState(textSize);
+  const [draftTime, setDraftTime] = React.useState("");
+  const [saving, setSaving] = React.useState(false);
 
   React.useEffect(() => {
-    api.getNotificationSettings().then((data) => setSettings(normalizeNotificationSettings(data)));
+    let active = true;
+    void api.getNotificationSettings().then((data) => {
+      if (!active) return;
+      const normalized = normalizeNotificationSettings(data);
+      setSettings(normalized);
+      setDraftTime(normalized.notification_time);
+    }).catch(() => {
+      if (active) setMessage("알림 설정을 가져오지 못했습니다.");
+    });
+    return () => { active = false; };
   }, []);
 
-  async function updateOptimistically(patch: Partial<NotificationSettings>, fallbackMessage: string) {
-    if (!settings) {
-      return;
-    }
-    const currentMutation = mutationId.current + 1;
-    mutationId.current = currentMutation;
-    const previous = settings;
+  async function save(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSaving(true);
     setMessage("");
-    setSettings(normalizeNotificationSettings({ ...settings, ...patch }));
     try {
-      const next = await api.updateNotificationSettings(patch);
-      if (mutationId.current === currentMutation) {
-        setSettings(normalizeNotificationSettings(next));
+      if (settings && draftTime && draftTime !== settings.notification_time) {
+        await api.updateNotificationSettings({ notification_time: draftTime });
       }
+      onSave(draftSize);
+      onClose();
     } catch (error) {
-      if (mutationId.current === currentMutation) {
-        setSettings(previous);
-        setMessage(error instanceof Error ? error.message : fallbackMessage);
-      }
+      setMessage(error instanceof Error ? error.message : "알림 시간을 저장할 수 없습니다.");
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -115,55 +130,37 @@ export function SettingsView({ onLogout }: { onLogout: () => void }) {
   }
 
   return (
-    <section className="screen">
-      <header className="settings-header">
-        <div>
-          <p className="eyebrow">Settings</p>
-          <h1>알림</h1>
-        </div>
-        <button className="small-secondary-button" onClick={sendTestNotification}>
-          <Bell size={16} />
-          테스트
-        </button>
-      </header>
-      <div className="settings-list">
-        <label className="setting-row">
-          <span>오늘 일정 알림</span>
-          <input
-            type="checkbox"
-            checked={settings?.enabled || false}
-            disabled={!settings || !isPushSupported()}
-            onChange={(event) => {
-              if (event.target.checked) {
-                void handleEnablePush();
-                return;
-              }
-              void handleDisablePush();
-            }}
-          />
-        </label>
-        <label className="setting-row">
-          <span>알림 시간</span>
-          <input
-            type="time"
-            value={settings?.notification_time?.slice(0, 5) || "08:00"}
-            disabled={!settings}
-            onChange={(event) => {
-              void updateOptimistically(
-                { notification_time: event.target.value },
-                "알림 시간을 저장할 수 없습니다.",
-              );
-            }}
-          />
-        </label>
-      </div>
-      {!isPushSupported() ? <p className="status-text">이 디바이스에서는 Web Push 알림을 사용할 수 없습니다.</p> : null}
-      {message ? <p className="status-text">{message}</p> : null}
-      <button className="logout-button" onClick={logout}>
-        <LogOut size={18} />
-        로그아웃
-      </button>
-    </section>
+    <CalendarDialog frame={frame} titleId="pwa-settings-title" onClose={() => { if (!saving) onClose(); }}>
+      <form className="pwa-dialog-form" onSubmit={(event) => void save(event)}>
+        <header className="pwa-dialog-header">
+          <h2 id="pwa-settings-title">설정</h2>
+          <button className="pwa-primary" type="submit" disabled={saving}>저장</button>
+        </header>
+        <label>글자 크기<select value={draftSize} onChange={(event) => {
+          const size = event.target.value;
+          if (size === "standard" || size === "large" || size === "larger") setDraftSize(size);
+        }}>
+          <option value="standard">기본</option>
+          <option value="large">크게</option>
+          <option value="larger">아주 크게</option>
+        </select></label>
+        <label>알림 시간<input type="time" value={draftTime} disabled={!settings} onChange={(event) => setDraftTime(event.target.value)} /></label>
+        <details className="pwa-notification-options">
+          <summary>알림 설정</summary>
+          <label className="pwa-check-field">
+            <input type="checkbox" checked={settings?.enabled ?? false} disabled={!settings || !isPushSupported()} onChange={(event) => {
+              if (event.target.checked) void handleEnablePush();
+              else void handleDisablePush();
+            }} />
+            오늘 일정 알림
+          </label>
+          <button className="pwa-secondary" type="button" onClick={() => void sendTestNotification()}>테스트 알림</button>
+          {!isPushSupported() ? <p className="pwa-meta">이 디바이스에서는 Web Push 알림을 사용할 수 없습니다.</p> : null}
+        </details>
+        {message ? <p className="pwa-meta" role="status">{message}</p> : null}
+        <button className="pwa-secondary pwa-logout" type="button" disabled={saving} onClick={() => void logout()}>로그아웃</button>
+      </form>
+    </CalendarDialog>
   );
 }
 

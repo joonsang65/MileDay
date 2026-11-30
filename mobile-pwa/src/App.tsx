@@ -1,5 +1,4 @@
 import React from "react";
-import { CalendarDays, Settings, Sun } from "lucide-react";
 
 import { api } from "./api";
 import { parseDateKey, todayKey, watchDay } from "./date";
@@ -8,27 +7,12 @@ import { preloadExtraMonths, preloadRequiredMonths } from "./month-cache";
 import { registerServiceWorker } from "./push";
 import { Calendar } from "./screens/Calendar";
 import { Login } from "./screens/Login";
-import { SettingsView } from "./screens/SettingsView";
-import { Today } from "./screens/Today";
 
-type Tab = "today" | "calendar" | "settings";
 type PreloadStatus = "idle" | "loading" | "ready" | "error";
-
-function tabFromLocation(): Tab {
-  const route = location.hash || location.pathname;
-  if (route.includes("calendar")) {
-    return "calendar";
-  }
-  if (route.includes("settings")) {
-    return "settings";
-  }
-  return "today";
-}
 
 export function App() {
   const [isAuthed, setIsAuthed] = React.useState(api.hasSession());
   const [sessionUserId, setSessionUserId] = React.useState(api.getUserId());
-  const [tab, setTab] = React.useState<Tab>(tabFromLocation);
   const [preloadStatus, setPreloadStatus] = React.useState<PreloadStatus>(api.hasSession() ? "loading" : "idle");
   const [preloadError, setPreloadError] = React.useState("");
   const [preloadAttempt, setPreloadAttempt] = React.useState(0);
@@ -38,14 +22,6 @@ export function App() {
 
   React.useEffect(() => {
     void registerServiceWorker();
-  }, []);
-
-  React.useEffect(() => {
-    function handleHashChange() {
-      setTab(tabFromLocation());
-    }
-    window.addEventListener("hashchange", handleHashChange);
-    return () => window.removeEventListener("hashchange", handleHashChange);
   }, []);
 
   React.useEffect(() => {
@@ -114,11 +90,6 @@ export function App() {
     if (isAuthed && preloadStatus === "error") setPreloadAttempt((current) => current + 1);
   }, [day]);
 
-  function navigate(next: Tab) {
-    setTab(next);
-    history.replaceState(null, "", `/#/${next}`);
-  }
-
   if (!isAuthed) {
     return <Login onLogin={() => setIsAuthed(true)} />;
   }
@@ -140,25 +111,7 @@ export function App() {
   }
 
   return (
-    <main className="app-shell" key={sessionUserId}>
-      {tab === "today" ? <Today day={day} /> : null}
-      {tab === "calendar" ? <Calendar day={day} /> : null}
-      {tab === "settings" ? <SettingsView onLogout={() => setIsAuthed(false)} /> : null}
-      <nav className="bottom-nav" aria-label="Primary">
-        <button className={tab === "today" ? "active" : ""} onClick={() => navigate("today")}>
-          <Sun size={20} />
-          <span>오늘</span>
-        </button>
-        <button className={tab === "calendar" ? "active" : ""} onClick={() => navigate("calendar")}>
-          <CalendarDays size={20} />
-          <span>캘린더</span>
-        </button>
-        <button className={tab === "settings" ? "active" : ""} onClick={() => navigate("settings")}>
-          <Settings size={20} />
-          <span>설정</span>
-        </button>
-      </nav>
-    </main>
+    <Calendar day={day} key={sessionUserId} onLogout={() => setIsAuthed(false)} />
   );
 }
 

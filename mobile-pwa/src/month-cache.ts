@@ -62,6 +62,13 @@ export async function getMonthWithCache(year: number, month: number): Promise<Ca
   return request;
 }
 
+export async function refreshChangedMonth(year: number, month: number) {
+  const userId = api.getUserId();
+  await pendingMonths.get(cacheKey(year, month))?.catch(() => undefined);
+  assertCurrentUser(userId);
+  return getMonthWithCache(year, month);
+}
+
 export async function getDateWithCache(dateKey: string, revalidate = false): Promise<CalendarDateData> {
   const userId = api.getUserId();
   const cached = readCachedDate(dateKey);
