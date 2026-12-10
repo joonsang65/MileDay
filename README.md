@@ -4,7 +4,9 @@
 
 ### 목표를 작은 마일스톤으로 나누고,
 
-### 매일의 일정으로 이어주는 Windows 데스크톱 플래너
+### 매일의 일정으로 이어주는 Windows · 모바일 플래너
+
+[Windows 0.1.6 설치 파일](https://github.com/joonsang65/MileDay/releases/download/v0.1.6/MileDay-Setup-0.1.6-x64.exe) · [모바일 앱 열기](https://mileday-mobile.onrender.com)
 
 <p align="center">
   <img src="docs/images/main-calendar.png" width="85%" />
@@ -162,8 +164,7 @@ AI 일정 초안 생성
 
 ## 🖥️ Desktop Widget
 
-MileDay는 브라우저 서비스가 아니라
-Windows에서 실행되는 데스크톱 위젯 애플리케이션입니다.
+Windows에서는 MileDay를 바탕화면 위젯으로 사용할 수 있습니다.
 
 <p align="center">
   <img src="docs/images/settings.png" width="75%" />
@@ -174,22 +175,46 @@ Windows에서 실행되는 데스크톱 위젯 애플리케이션입니다.
 - 투명도 설정
 - Windows 시작 시 자동 실행
 - 로그인 상태 유지
-- 
+
 ---
 
-## 🚀 Download
+## 0.1.6에서 달라진 점
 
-### Windows
+- Windows와 모바일의 캘린더 및 일정 추가 화면을 개편했습니다. 일정과 공휴일을 핀으로 고정하고 위젯에서 고정한 일정의 D-day를 확인할 수 있습니다.
+- Windows 위젯이 모니터 작업 영역에 맞게 표시됩니다. 자정이 지나거나 앱으로 돌아오면 오늘 날짜와 일정을 갱신합니다.
+- 모바일에서는 캘린더 대화상자 바깥을 눌러 닫을 수 있습니다. 로그인 세션 복원과 푸시 알림 상태 안내도 개선했습니다.
 
-MileDay는 Windows용 애플리케이션으로 배포됩니다.
+## Windows 설치와 보안 경고
 
-GitHub의 Releases 페이지에서 최신 버전을 다운로드할 수 있습니다.
+1. Windows 64비트 PC에서 [0.1.6 공식 릴리스](https://github.com/joonsang65/MileDay/releases/tag/v0.1.6)를 열고 **Assets**에서 `MileDay-Setup-0.1.6-x64.exe`를 받습니다.
+2. 다운로드한 폴더에서 PowerShell을 열고 아래 명령을 실행합니다. 출력된 `Hash`가 아래 SHA-256과 일치하는지 확인합니다.
 
-mileday-vx.x.x.exe
+   ```powershell
+   Get-FileHash .\MileDay-Setup-0.1.6-x64.exe -Algorithm SHA256
+   ```
 
-설치 파일을 실행한 뒤 안내에 따라 설치하면 됩니다.
+   **SHA-256** `667A733860EC0CFFEBE57120D39F91B812DC94C5743D0E6D47F34A895FFBB562`
 
-현재 MileDay는 Windows 환경을 우선 지원합니다.
+3. 설치 파일을 열고 설치 위치를 선택합니다. 설치가 끝나면 시작 메뉴에서 **MileDay**를 실행합니다.
+
+**Windows 보안 경고** — 0.1.6 설치 파일에는 코드 서명이 없어 SmartScreen이 ‘Windows의 PC 보호’ 또는 ‘알 수 없는 게시자’를 표시할 수 있습니다. 공식 릴리스에서 받은 파일이고 해시가 일치하는지 확인한 후, 설치를 원하면 **추가 정보 → 실행**을 선택하세요. 해시가 다르거나 악성코드 탐지 경고가 뜨면 설치를 중단하세요.
+
+## 모바일 홈 화면에 MileDay 추가하기
+
+### 갤럭시 · Chrome
+
+1. 갤럭시에서 **Chrome**을 열고 [MileDay 모바일](https://mileday-mobile.onrender.com)에 접속합니다.
+2. 오른쪽 위 **⋮ → 홈 화면에 추가 → 설치**를 누릅니다. 메뉴에 **앱 설치**가 바로 보이면 그 항목을 선택합니다.
+3. 설치를 확인한 뒤 홈 화면이나 앱스 화면에서 **MileDay** 아이콘을 누릅니다. 앱스 화면에만 있다면 아이콘을 길게 눌러 **홈 화면에 추가**를 선택합니다.
+
+### 아이폰 · Safari
+
+1. 아이폰에서 **Safari**를 열고 [MileDay 모바일](https://mileday-mobile.onrender.com)에 접속합니다.
+2. **공유**(위쪽 화살표가 있는 사각형)를 누릅니다. 도구 막대에 버튼이 보이지 않으면 **페이지 메뉴 → 공유**를 엽니다.
+3. 아래로 스크롤해 **홈 화면에 추가**를 누릅니다. 항목이 보이지 않으면 목록 맨 아래 **동작 편집**에서 추가합니다.
+4. **웹 앱으로 열기** 옵션이 보이면 켜고 **추가**를 누릅니다. 홈 화면의 **MileDay** 아이콘으로 실행합니다.
+
+브라우저별 설치 안내는 [Google Chrome 고객센터](https://support.google.com/chrome/answer/9658361?hl=ko&co=GENIE.Platform%3DAndroid)와 [Apple 사용 설명서](https://support.apple.com/ko-kr/guide/iphone/iphea86e5236/ios)에서 확인할 수 있습니다.
 
 ---
 
