@@ -1,4 +1,10 @@
-import { useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
+import { useLayoutEffect, useRef, type MouseEvent, type ReactNode, type RefObject } from "react";
+
+function isBackdropEvent(event: MouseEvent<HTMLDialogElement>) {
+  if (event.target !== event.currentTarget) return false;
+  const { left, right, top, bottom } = event.currentTarget.getBoundingClientRect();
+  return event.clientX < left || event.clientX >= right || event.clientY < top || event.clientY >= bottom;
+}
 
 export function CalendarDialog({ frame, titleId, onClose, children }: {
   frame: RefObject<HTMLElement>;
@@ -7,6 +13,7 @@ export function CalendarDialog({ frame, titleId, onClose, children }: {
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const pressedBackdrop = useRef(false);
 
   useLayoutEffect(() => {
     const dialog = ref.current;
@@ -49,10 +56,21 @@ export function CalendarDialog({ frame, titleId, onClose, children }: {
   }, [frame]);
 
   return (
-    <dialog ref={ref} className="pwa-dialog" aria-labelledby={titleId} onCancel={(event) => {
-      event.preventDefault();
-      onClose();
-    }}>
+    <dialog
+      ref={ref}
+      className="pwa-dialog"
+      aria-labelledby={titleId}
+      onPointerDown={(event) => { pressedBackdrop.current = isBackdropEvent(event); }}
+      onPointerCancel={() => { pressedBackdrop.current = false; }}
+      onClick={(event) => {
+        if (pressedBackdrop.current && isBackdropEvent(event)) onClose();
+        pressedBackdrop.current = false;
+      }}
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
+    >
       {children}
     </dialog>
   );
